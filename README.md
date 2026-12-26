@@ -6,6 +6,12 @@ The first version scored 0.80 on its own lab test data and 0.12 on recordings fr
 
 **[Try it on your phone](https://jotei02-activity-on-your-phone.static.hf.space)**: the model runs in the browser and nothing is sent. On a computer, play the recording.
 
+<img src="docs/demo.gif" width="320" alt="The phone page playing a recording: the current activity in large text, and a timeline of the last 60 seconds comparing the model's answers with what the person was really doing.">
+
+*A public recording the model never trained on, at twice normal speed, mistakes included. Filled: sure. Hollow: not sure. Line: what the person was really doing.*
+
+The story behind it: [My activity model worked in the lab. On other phones it scored 0.12.](docs/article.md)
+
 ## Four designs, same phone model
 
 | | Single server | Pipeline | Phone | Phone + second opinion |
@@ -258,6 +264,7 @@ utils/             windows, features, models, recent predictions, metrics
 training/          model comparison, window sizes, and the model that ships (final.py)
 replay/            real HHAR recordings, device faults, and a check of the live service
 kaggle_runs/       runs the training on Kaggle CPUs
+docs/article.md    the story of the project, for readers new to it
 docs/design.md     the four designs compared, and which to choose
 docs/decisions.md  what was decided, why, and what it cost
 train_mlp.py       v1: MLP training + ONNX export

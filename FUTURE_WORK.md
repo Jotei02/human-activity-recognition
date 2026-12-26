@@ -25,7 +25,7 @@ Prioritised by how much each item improves the project for the effort. Items mar
 11. ~~**Return predictions.**~~ Done 2026-12-26: `/devices/{id}/latest` and `/history`. The pipeline also has a live stream (WebSocket).
 12. ~~**Health and versioning.**~~ Done 2026-12-26: `/healthz`, and each answer names its model version.
 13. **Observability.** Prometheus and Grafana are in the pipeline. Open: alerts, structured logs, and a screenshot for the README.
-14. **Small demo.** Built 2026-12-26 as the phone page (`web/`), with a recording for computers. Published, and tried on one Android phone. Open: more phones, an iPhone, and a GIF.
+14. **Small demo.** Built 2026-12-26 as the phone page (`web/`), with a recording for computers. Published, and tried on one Android phone. Open: more phones, and an iPhone.
 
 ## 4. Modelling
 
