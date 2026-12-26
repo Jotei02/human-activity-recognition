@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+<!-- Hugging Face serves model.bin and sample.bin from its own download servers, hence hf.co. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://*.hf.co">
 <title>What am I doing?</title>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="app.js"></script>

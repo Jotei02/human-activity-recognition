@@ -4,6 +4,8 @@ Tells what a person is doing (walking, going up or down stairs, sitting, standin
 
 The first version scored 0.80 on its own lab test data and 0.12 on recordings from other phones. This version was built around the reasons for that: phones worn at another angle, late data, wrong clocks. Every change is in the [decision log](docs/decisions.md).
 
+**[Try it on your phone](https://jotei02-activity-on-your-phone.static.hf.space)**: the model runs in the browser and nothing is sent. On a computer, play the recording.
+
 ## Three designs, same model
 
 The server side is built twice, to measure what a crash-proof system costs compared with a simple one:

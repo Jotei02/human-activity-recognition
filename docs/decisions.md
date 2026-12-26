@@ -221,6 +221,10 @@ rewritten when it turns out wrong: a later one replaces it and says so.
   to a second out. They were thrown away and repeated on a clock that never jumps (`pipeline/clock.py`). What was lost or wrong
   was not affected. The other timings in this project already used the steady clock, and are about 3.4% too short.
 
+- **The published phone page could not load its model (2026-12-26).** It worked locally, but Hugging Face serves binary files from
+  another address, which the page's own security policy blocked. Found by opening the live page straight after publishing; the policy
+  now allows `hf.co`.
+
 ## Adding an entry
 Add it in the same commit as the change: the problem, the options tried, the decision, what it cost, its limits, and a link
 to the evidence. Mark it Open, Provisional or Decided.
