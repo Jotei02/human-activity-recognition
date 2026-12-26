@@ -103,6 +103,8 @@ Sitting and standing are separated mostly by the accelerometer mean, which refle
 
 ## Design choices
 
+Every change since v1, with its evidence and cost, is in the [decision log](docs/decisions.md).
+
 **Windows follow the sensor's clock.** Real phones and watches deliver late, resend data and have wrong clocks ([what that looks like](docs/results/hhar.md)). `EventTimeWindow` never compares a device's time with the server's. Each window is predicted once, as soon as its data is complete, and a gap does not hold up newer windows. In replays of real recordings with a 30 s outage it produced every window, where the original buffer produced 69–77% ([comparison](docs/results/late_data.md)). The original stays available as `BUFFER=server_clock`; the load tests above were run with it.
 
 **The original window: time-aware, but on the server's clock.** Phone sensors do not deliver exactly 50 samples per second: packets arrive late, out of order, or not at all. A "last 128 samples" ring buffer would silently stretch or compress the signal in those cases and feed the model something it never saw in training. `SlidingWindow` instead stores `(timestamp, sample)` pairs sorted by time, takes the most recent 2.56 s, and linearly interpolates onto 128 evenly spaced points, which matches how the UCI windows were built. If any gap inside the window exceeds 0.2 s the window is rejected and counted as dropped, because interpolating across a hole would invent data. The drop rate and the largest rejecting gap are exposed in `/metrics`.
@@ -195,6 +197,7 @@ FUTURE_WORK.md     prioritised improvements
 
 ## Known issues and future work
 
+- **The shipped model does not work on real phones.** It scores 0.12 macro-F1 on HHAR's phones, against 0.76 on the same five activities in UCI's test set. A replacement is being chosen ([decision log](docs/decisions.md), entries 5 to 9).
 - **State is lost on restart.** Buffers and predictions live in the server's memory.
 - **Scaling and polish.** See [FUTURE_WORK.md](FUTURE_WORK.md) for the full prioritised list.
 

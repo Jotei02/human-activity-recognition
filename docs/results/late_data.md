@@ -43,8 +43,8 @@ original `SlidingWindow`, which judges data by the server's clock. "New" is `Eve
 buffers, and 3 ms end-to-end p99 for both ([data](buffer_capacity.json)).
 
 ## What this does not show
-- **Whether the labels are right.** This tests the data path. The model was trained on a different dataset and has not been
-  checked on HHAR yet.
+- **Whether the labels are right.** This tests the data path. The model used here was trained on a different
+  dataset and scores only 0.12 macro-F1 on HHAR's phones ([decision log](../decisions.md), entry 5).
 - **What happens when the server restarts.** Buffers and predictions are still in memory.
 - "100%" is measured against a reference built by the new buffer's own windowing code with all data present. It shows
   that delivery order does not matter, not that the windowing itself is right; `tests/test_event_window.py` checks that against

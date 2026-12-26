@@ -1,5 +1,7 @@
 # Future work
 
+What has been decided and why is in the [decision log](docs/decisions.md).
+
 Prioritised by how much each item improves the project for the effort. Items marked **(known issue)** are open problems from the README.
 
 ## 1. Close the open questions (highest value, small effort)
@@ -20,16 +22,16 @@ Prioritised by how much each item improves the project for the effort. Items mar
 
 ## 3. Product completeness
 
-11. **Return predictions.** Store the latest label and confidence per user and expose `GET /predict/{user_id}`, or a WebSocket stream. Today predictions are computed but only counted.
+11. ~~**Return predictions.**~~ Done 2026-12-26: `/devices/{id}/latest` and `/history`. A live stream is still open.
 12. **Health and versioning.** `/healthz`, plus the model version and git commit in `/metrics`.
 13. **Observability.** Export Prometheus metrics, add structured JSON logs, and optionally a small Grafana dashboard. A screenshot under load makes a strong README image.
 14. **Small demo.** A page or script that streams a recorded session and shows the predicted activity changing live. A short GIF in the README is worth more than another table.
 
 ## 4. Modelling
 
-15. **Subject-wise cross-validation** and variance across folds, not a single train/test split.
+15. ~~**Subject-wise cross-validation**~~ Done 2026-12-26: people and phone models held out together ([results](docs/results/models.md)).
 16. **Address sitting vs standing.** Try gravity-direction and tilt-angle features from the low-pass accelerometer, and frequency-domain features. Report whether the confusion actually drops, using the EDA feature-separation numbers as the baseline.
-17. **Compare against a small 1D-CNN** on the raw 128 x 6 windows. Report accuracy, size and latency alongside the MLP and XGBoost.
+17. ~~**Compare against a small 1D-CNN**~~ Done 2026-12-26, with five other models ([results](docs/results/models.md)). Size and latency still open.
 18. **Calibrate confidence** (temperature scaling) and add an "uncertain" output below a threshold, since the service already returns a confidence.
 19. **Quantization trade-off.** Report int8 accuracy and latency deltas per class, and check whether int8 helps for a model this small.
 
