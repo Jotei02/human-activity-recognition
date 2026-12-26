@@ -4,10 +4,8 @@ Prioritised by how much each item improves the project for the effort. Items mar
 
 ## 1. Close the open questions (highest value, small effort)
 
-1. **Explain the dropped windows in batched mode (known issue).**
-   Run the server with `DEBUG_GAPS=1` in one terminal and `python load_test.py --users 40 --batch-size 50 --duration 60` in another. Read the `[GAP]` lines: the same `batch#` on every user with an arrival interval of about 2 s means a global stall; an arrival interval of about 1 s with a timestamp jump means a client timestamp problem. If it is a stall, stamp batch samples from the schedule (`t0 + n_made * 0.02`) instead of from the clock at send time, as a phone's sensor clock would. Rerun and confirm drops go to 0.
-2. **Control experiment for the bottleneck (known issue).**
-   Run `python scripts/sweep.py 80:1 80:50:per_sample 100:50:per_sample`. If `per_sample` batched mode holds 50 Hz where single-sample collapses, HTTP overhead was the limit. If it collapses too, per-sample prediction cost is the limit. Then rewrite the batched-ingestion paragraph with the answer.
+1. ~~Explain the dropped windows.~~ Done 2026-12-26: see [docs/results](docs/results/README.md).
+2. ~~Control experiment for the bottleneck.~~ Done 2026-12-26: HTTP and predictions cost about the same.
 3. **Repeat each quoted load-test row 3 times** and report the median with the range. The 40-user p99 varied between 2 and 8 ms across runs.
 4. **Train/serve parity test.** Replay the UCI test windows through the live service and compare predictions with the offline ones. This checks that timestamp interpolation and feature extraction give the same inputs the model was trained on. It is the most important correctness test missing.
 

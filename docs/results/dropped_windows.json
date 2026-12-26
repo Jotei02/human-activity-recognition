@@ -1,0 +1,78 @@
+{
+ "none_sent": {
+  "users": 40,
+  "batch_size": 50,
+  "duration_s": 25.0,
+  "stamps": "sent",
+  "stall": null,
+  "lose_batch_at": null,
+  "total_sent": 50000,
+  "queued_samples": 50000,
+  "inferences": 920,
+  "dropped_windows": 0,
+  "drop_rate": 0.0,
+  "max_dropped_gap_s": 0.0
+ },
+ "stall_sent": {
+  "users": 40,
+  "batch_size": 50,
+  "duration_s": 25.0,
+  "stamps": "sent",
+  "stall": [
+   10.0,
+   1.0
+  ],
+  "lose_batch_at": null,
+  "total_sent": 50000,
+  "queued_samples": 50000,
+  "inferences": 852,
+  "dropped_windows": 68,
+  "drop_rate": 0.0739,
+  "max_dropped_gap_s": 1.021
+ },
+ "stall_schedule": {
+  "users": 40,
+  "batch_size": 50,
+  "duration_s": 25.0,
+  "stamps": "schedule",
+  "stall": [
+   10.0,
+   1.0
+  ],
+  "lose_batch_at": null,
+  "total_sent": 50000,
+  "queued_samples": 50000,
+  "inferences": 920,
+  "dropped_windows": 0,
+  "drop_rate": 0.0,
+  "max_dropped_gap_s": 0.0
+ },
+ "lost_sent": {
+  "users": 40,
+  "batch_size": 50,
+  "duration_s": 25.0,
+  "stamps": "sent",
+  "stall": null,
+  "lose_batch_at": 10.0,
+  "total_sent": 48000,
+  "queued_samples": 48000,
+  "inferences": 840,
+  "dropped_windows": 40,
+  "drop_rate": 0.0455,
+  "max_dropped_gap_s": 1.02
+ },
+ "lost_schedule": {
+  "users": 40,
+  "batch_size": 50,
+  "duration_s": 25.0,
+  "stamps": "schedule",
+  "stall": null,
+  "lose_batch_at": 10.0,
+  "total_sent": 48000,
+  "queued_samples": 48000,
+  "inferences": 840,
+  "dropped_windows": 40,
+  "drop_rate": 0.0455,
+  "max_dropped_gap_s": 1.02
+ }
+}

@@ -60,17 +60,31 @@ def load_stream(path):
     return np.cumsum(rng.normal(0, 0.05, size=(5000, 6)), axis=0).astype(np.float32)
 
 
-async def run_user(session, url, user_id, stream, duration, offset, stats, batch=1):
+async def run_user(session, url, user_id, stream, duration, offset, stats, batch=1,
+                   stamps="sent", lose_at=None):
     """One simulated phone: fixed-rate sends for `duration` seconds."""
     # stagger starts so users don't all fire on the same tick
     await asyncio.sleep(offset)
     start = time.perf_counter()
+    start_wall = wall_now()
     next_tick = start
+    produced = 0                   # samples the simulated sensor has made, sent or not
+    lost = lose_at is None
     i = user_id * 137  # different start position in the stream per user
     sent = ok = requests = 0
     tick = PERIOD * batch          # one request every batch/50 s carries `batch` samples
 
     while time.perf_counter() - start < duration:
+        if not lost and time.perf_counter() - start >= lose_at:
+            lost = True            # this batch was recorded but never arrives
+            i += batch
+            produced += batch
+            next_tick += tick
+            await asyncio.sleep(max(0.0, next_tick - time.perf_counter()))
+            continue
+        # Time of the newest sample in this request. "sent": now, so any delay in this client
+        # looks like missing sensor data. "schedule": when the sensor would have recorded it.
+        newest = wall_now() if stamps == "sent" else start_wall + produced * PERIOD
         if batch == 1:
             s = stream[i % len(stream)]
             i += 1
@@ -78,17 +92,16 @@ async def run_user(session, url, user_id, stream, duration, offset, stats, batch
                 "user_id": user_id,
                 "ax": float(s[0]), "ay": float(s[1]), "az": float(s[2]),
                 "gx": float(s[3]), "gy": float(s[4]), "gz": float(s[5]),
-                "ts": wall_now(),  # seconds, matches SlidingWindow
+                "ts": newest,  # seconds, matches SlidingWindow
             }
         else:
             # A phone that buffered `batch` samples: timestamps are the real 50 Hz
-            # sample times, ending now.
-            now = wall_now()
+            # sample times, ending at `newest`.
             rows = [stream[(i + k) % len(stream)] for k in range(batch)]
             i += batch
             payload = {
                 "user_id": user_id,
-                "ts": [now - (batch - 1 - k) * PERIOD for k in range(batch)],
+                "ts": [newest - (batch - 1 - k) * PERIOD for k in range(batch)],
                 "samples": [[float(v) for v in r] for r in rows],
             }
         t0 = time.perf_counter()
@@ -102,6 +115,7 @@ async def run_user(session, url, user_id, stream, duration, offset, stats, batch
             stats["errors"] += 1
         sent += batch          # samples delivered (or attempted)
         requests += 1
+        produced += batch
 
         next_tick += tick
         delay = next_tick - time.perf_counter()
@@ -115,6 +129,12 @@ async def run_user(session, url, user_id, stream, duration, offset, stats, batch
                               "requests": requests,
                               "achieved_rate_hz": round(sent / elapsed, 2),
                               "achieved_req_hz": round(requests / elapsed, 3)})
+
+
+async def stall(at, seconds):
+    """Freeze the whole load generator once, as a busy machine or a paused VM would."""
+    await asyncio.sleep(at)
+    time.sleep(seconds)            # blocking on purpose
 
 
 async def run(args, n_users):
@@ -134,9 +154,11 @@ async def run(args, n_users):
         print(f"\n== {n_users} users x {RATE_HZ} Hz for {args.duration}s, batch={B} "
               f"(target {n_users * RATE_HZ} samples/s, {n_users * RATE_HZ / B:.0f} req/s) ==")
         t0 = time.time()
-        await asyncio.gather(*[
+        faults = [stall(*args.stall)] if args.stall else []
+        await asyncio.gather(*faults, *[
             run_user(session, f"{base}{endpoint}", uid, stream, args.duration,
-                     offset=PERIOD * B * uid / n_users, stats=stats, batch=B)
+                     offset=PERIOD * B * uid / n_users, stats=stats, batch=B,
+                     stamps=args.stamps, lose_at=args.lose_batch_at)
             for uid in range(n_users)
         ])
 
@@ -152,6 +174,7 @@ async def run(args, n_users):
         "batch_size": B,
         "infer_mode_note": "set via server env INFER_MODE (per_batch default, per_sample control)",
         "duration_s": args.duration,
+        "stamps": args.stamps, "stall": args.stall, "lose_batch_at": args.lose_batch_at,
         "target_rate_hz_per_user": RATE_HZ,
         "total_sent": total_sent,
         "total_requests": total_requests,
@@ -205,6 +228,12 @@ def main():
                         ">1 uses /ingest_batch (e.g. 50 = one request per second per user)")
     p.add_argument("--stream", default=None, help=".npy of shape (T, 6)")
     p.add_argument("--out", default="load_test_results.json")
+    p.add_argument("--stamps", choices=["sent", "schedule"], default="schedule",
+                   help="timestamp samples when they are sent, or when the sensor would have recorded them")
+    p.add_argument("--stall", type=float, nargs=2, metavar=("AT", "SECONDS"),
+                   help="fault: freeze the load generator once")
+    p.add_argument("--lose-batch-at", type=float, metavar="AT",
+                   help="fault: every user loses one batch, this many seconds in")
     p.add_argument("--metrics-window-hint", type=int, default=-1,
                    help="the server's METRICS_WINDOW, to warn if it was too small")
     args = p.parse_args()

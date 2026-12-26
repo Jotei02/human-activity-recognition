@@ -87,7 +87,7 @@ Columns: **Rate/user** is the samples actually delivered per user per second (50
 
 - **Single-sample mode** does not quite hold 50 Hz even at 40 users (39.98 Hz, 1,599 req/s, p99 16.3 ms end-to-end, 0 dropped windows). Beyond that the aggregate rate stays near 1,800–1,900 req/s on one process, so more users only lower each user's rate (29.8 Hz at 60, 23.1 Hz at 80, 19.2 Hz at 100). At 60 users 1.0% of windows were rejected for timestamp gaps; at 80 and 100 users none were.
 - **Batched mode** holds 50 Hz up to 800 users (40,000 samples/s, 800 req/s) with 0 dropped windows. End-to-end p99 is 3.1–4.3 ms up to 400 users and 20.6 ms at 800; inference p99 stays at or below 1.2 ms. At 1,600 users each user gets 31.9 Hz (about 51,000 samples/s in total), p99 is 246 ms, the queue reaches 306 and 1.5% of windows are rejected, so the ceiling lies between 800 and 1,600 users.
-- **Caveat:** earlier runs of batched mode showed 3.8–4.9% dropped windows at 40–800 users; this run shows none. The cause was never identified, so read this as not reproduced, not as fixed (see [Known issues](#known-issues-and-future-work)). Absolute capacity also varies between runs: an earlier run held single-sample mode to 40 users (p99 7.7 ms) and saturated near 3,000 req/s, versus about 1,900 req/s here. Compare rows within one table, and treat p99 values as indicative.
+- **Caveat:** earlier runs of batched mode showed 3.8–4.9% dropped windows at 40–800 users; this run shows none. A 1 s pause in the load generator reproduces the same gap without any data being lost, and that flaw is now fixed ([details](docs/results/README.md)). Absolute capacity also varies between runs: an earlier run held single-sample mode to 40 users (p99 7.7 ms) and saturated near 3,000 req/s, versus about 1,900 req/s here. Compare rows within one table, and treat p99 values as indicative.
 - **Train/serve parity:** replaying the UCI test windows through the serving path gives 99.46% label agreement with offline inference (accuracy 0.7954 vs 0.7950).
 
 Test machine: Intel Core i5-13420H, 6 cores, 24 GB RAM, Ubuntu 24.04 on WSL2, Python 3.12.
@@ -108,7 +108,7 @@ Sitting and standing are separated mostly by the accelerometer mean, which refle
 
 **Handcrafted features and a small MLP.** Thirteen features (per-channel mean and std, plus RMS magnitude) keep inference cheap and every input interpretable. XGBoost on the same features is the baseline, and `evaluate.py` reports where the two models disagree.
 
-**Batched ingestion.** A phone can send about a second of samples in one request (`/ingest_batch`) instead of 50 separate ones. `SlidingWindow.append_many` merges a batch with one sort and one trim, and the default mode makes one prediction per batch. Equivalence with repeated `append` (out-of-order and duplicate timestamps included) is covered in `tests/test_buffer.py`. In the load tests this sustained 40,000 samples/s (800 users) versus about 1,900 samples/s for single-sample mode, at the cost of up to a second of added staleness per prediction and 50x fewer predictions. I did not isolate how much of the gain comes from fewer HTTP requests versus fewer predictions (see Known issues). `INFER_MODE=per_sample` on the server runs one prediction per sample in a batch, for that comparison.
+**Batched ingestion.** A phone can send about a second of samples in one request (`/ingest_batch`) instead of 50 separate ones. `SlidingWindow.append_many` merges a batch with one sort and one trim, and the default mode makes one prediction per batch. Equivalence with repeated `append` (out-of-order and duplicate timestamps included) is covered in `tests/test_buffer.py`. In the load tests this sustained 40,000 samples/s (800 users) versus about 1,900 samples/s for single-sample mode, at the cost of up to a second of added staleness per prediction and 50x fewer predictions. Fewer requests and fewer predictions contribute about equally to the gain ([measurement](docs/results/README.md)). `INFER_MODE=per_sample` on the server runs one prediction per sample in a batch, for that comparison.
 
 **Single process, in-memory state.** Per-user buffers live in process memory, so the service runs as one uvicorn process, and the four workers are coroutines on one event loop, not parallel threads. Under saturation one worker ends up draining the queue while the others idle, which is why the load-test table reports summed busy time rather than a per-worker average. Scaling out would need sticky routing by `user_id` or an external store such as Redis. This is a known limitation, not an oversight.
 
@@ -149,7 +149,7 @@ python scripts/sweep.py 40:1 60:1 80:1 100:1 \
 python scripts/fill_readme.py          # put the result files' numbers into this README
 
 # Tests
-python tests/test_buffer.py && python tests/test_metrics.py      # or: python -m pytest tests -q
+python -m pytest tests -q      # needs pytest
 
 python tests/parity_test.py --uci "data/raw/UCI HAR Dataset"
 ```
@@ -183,7 +183,8 @@ scripts/run_all.sh   one command: fresh venv -> train -> evaluate -> benchmark -
 scripts/prepare_data.py  raw UCI files -> features and replay stream in data/processed/
 scripts/sweep.py   runs a list of load-test configs, fresh server per config
 scripts/fill_readme.py   fills the README tables from the JSON results
-tests/             SlidingWindow batch equivalence, metrics clock handling
+scripts/bottleneck.py    HTTP cost vs prediction cost, with CPU time per process
+tests/             buffer, metrics clock, load generator timing, real-phone behaviour
 parity_test.py     train/serve parity check (needs data/raw and trained model)
 eda.py             three EDA plots
 FUTURE_WORK.md     prioritised improvements
@@ -191,8 +192,7 @@ FUTURE_WORK.md     prioritised improvements
 
 ## Known issues and future work
 
-- **Dropped windows in batched mode.** Earlier runs rejected 3.8–4.9% of windows at 40–800 users, with a max timestamp gap of about 1.02 s (one batch interval). The latest sweep shows 0 drops at those loads, and the cause was never found, so it may return. One candidate is that the load generator stamps each batch from the clock at send time, so a one-off stall would lose a second of samples; stamping from the schedule would test that. Debug aids: `DEBUG_GAPS=1` on the server and `max_dropped_gap_s` in `/metrics`.
-- **Bottleneck attribution.** Running `INFER_MODE=per_sample` at 80–100 users would show whether HTTP overhead or per-sample prediction limits single-sample mode.
+- **Late data is discarded.** The buffer judges freshness by the server's clock, so a phone that reconnects after 30 s loses its backlog, and a phone with a slow clock is never served. Both are recorded as known failures in `tests/test_real_phones.py`.
 - **Scaling and polish.** See [FUTURE_WORK.md](FUTURE_WORK.md) for the full prioritised list.
 
 ## Limitations
