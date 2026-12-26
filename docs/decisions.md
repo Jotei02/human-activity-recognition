@@ -252,6 +252,11 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 - **Only for unsure windows.** Answering everything with the six gave 0.749 on UCI, worse than the phone alone. Models that rely on the phone's angle
   do badly there (the CNN alone: 0.18).
 - **Size:** the five extra model files are 0.8 MB together. The phone could hold them, so building a server for this still has to be justified.
+- **Server or phone? Rule, fixed before building either.** The second opinion can come from the gateway or from the same five models running in the
+  browser. Choose the phone if its answers match the server's (same label on at least 99.9% of windows), the extra download is at most 5 MB
+  compressed, and one window takes at most 100 ms on a phone. That time can only be estimated on this laptop, so near the limit the answer stays
+  provisional. Otherwise choose the server, if macro-F1 still rises, with an interval above zero, when recordings are replayed through the
+  real page and gateway. If neither holds, design C stays the recommendation.
 - **Evidence:** [comparison](results/phone_and_server.json), [UCI](results/phone_and_server_uci.json); code in `training/phone_and_server.py`, `server_models.py`, `server_on_uci.py`
 
 ## Mistakes worth remembering
