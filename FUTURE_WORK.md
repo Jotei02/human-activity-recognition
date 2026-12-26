@@ -25,7 +25,7 @@ Prioritised by how much each item improves the project for the effort. Items mar
 11. ~~**Return predictions.**~~ Done 2026-12-26: `/devices/{id}/latest` and `/history`. The pipeline also has a live stream (WebSocket).
 12. ~~**Health and versioning.**~~ Done 2026-12-26: `/healthz`, and each answer names its model version.
 13. **Observability.** Prometheus and Grafana are in the pipeline. Open: alerts, structured logs, and a screenshot for the README.
-14. **Small demo.** Built 2026-12-26 as the phone page (`web/`), with a recording for computers. Open: a real phone, publishing it, and a GIF.
+14. **Small demo.** Built 2026-12-26 as the phone page (`web/`), with a recording for computers. Published, and tried on one Android phone. Open: more phones, an iPhone, and a GIF.
 
 ## 4. Modelling
 
@@ -34,6 +34,8 @@ Prioritised by how much each item improves the project for the effort. Items mar
 17. ~~**Compare against a small 1D-CNN**~~ Done 2026-12-26, with five other models ([results](docs/results/models.md)). Size and latency still open.
 18. **Calibrate confidence** (temperature scaling) and add an "uncertain" output below a threshold, since the service already returns a confidence.
 19. **Quantization trade-off.** Report int8 accuracy and latency deltas per class, and check whether int8 helps for a model this small.
+
+- **A "none of these" answer.** On a real phone, handling it showed as cycling, sometimes marked sure. HHAR marks the time between activities, which could serve as training data.
 
 ## 5. Engineering hygiene
 

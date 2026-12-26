@@ -20,7 +20,7 @@ The server side is built twice, to measure what a crash-proof system costs compa
 
 **Choose the single server** when a restart may forget recent history. **Choose the pipeline** when nothing may be lost: it costs about 60% more processor time and three more parts. It does not recover faster. [How this was measured](docs/results/pipeline.md).
 
-**The third design runs the model on the phone**, in a web page. It sends about 10 KB an hour (only changes of activity) instead of 11 MB of sensor data, or nothing at all. It gave the server's label on all 2,445 windows tested. Choose it when motion data should stay on the phone. It has not been tried on a real phone yet. [Details](docs/decisions.md#13-run-the-model-on-the-phone).
+**The third design runs the model on the phone**, in a web page. It sends about 10 KB an hour (only changes of activity) instead of 11 MB of sensor data, or nothing at all. It gave the server's label on all 2,445 windows tested. Choose it when motion data should stay on the phone. On a first real phone it recognised all five activities tried, with false "cycling" for a few seconds between them. [Details](docs/decisions.md#13-run-the-model-on-the-phone).
 
 ## Try it
 
@@ -276,7 +276,7 @@ FUTURE_WORK.md     prioritised improvements
 - **Only waist-worn phones have been tested.** Turning the phone was simulated by rotating recordings. A pocket or a hand also changes the movement itself, and that is untested.
 - HHAR has nine people and phones released in 2012. It has no "lying down", so the model cannot answer that.
 - Smartwatches are not supported: models trained on phones do badly on them.
-- The phone page has only been tested in a desktop browser with recorded data. Browsers stop the sensors when the page is hidden.
+- The phone page has been tried by one person on one Android phone, held at the waist, and never on an iPhone. It has no "none of these" answer, so handling the phone can show as cycling. Browsers stop the sensors when the page is hidden.
 - The crash tests kill processes; they do not cut the power or lose a disk.
 - The single server keeps only the last 600 predictions per device, in memory.
 - Load-test numbers come from one machine with client and server co-located, and from synthetic replay of recorded data with ideal 50 Hz timing. Real phones add jitter, bursts and dropped packets, which this does not model.
