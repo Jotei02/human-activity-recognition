@@ -198,7 +198,7 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 - **Cost:** the model can no longer be improved with the users' data, because it never arrives. A new model reaches a phone only when the page reloads.
 - **Limits:** browsers stop the sensors when the page is hidden or the screen locks, so this shows the design and is not an all-day tracker.
   Battery use is not measured. The demo recording was fixed before seeing the model's answers; most of its walking is taken for stairs, marked "not sure".
-- **First try on a real phone:** one person, one Android phone in Chrome, held flat against the waist: sitting, standing, walking, stairs up,
+- **First try on a real phone:** one person, a Redmi 11T 5G in Chrome, held flat against the waist: sitting, standing, walking, stairs up,
   stairs down. Each was recognised for most of its time. 59 readings a second, 2–27 ms per answer. This is a check that it works, not an
   accuracy score: it was read off five screenshots, and nobody timed the activities.
 - **What went wrong there:** "cycling" appeared for a few seconds at a time, sometimes marked sure, though nobody cycled. It came mostly between
