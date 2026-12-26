@@ -17,6 +17,7 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 | 10 | [Phones only, no watches](#10-phones-only-no-watches) | Decided |
 | 11 | [Ship the new model, and say when it is unsure](#11-ship-the-new-model-and-say-when-it-is-unsure) | Decided |
 | 12 | [A pipeline that survives crashes](#12-a-pipeline-that-survives-crashes) | Decided |
+| 13 | [Run the model on the phone](#13-run-the-model-on-the-phone) | Provisional: not yet tried on a real phone |
 
 ## 1. Load generator uses the sensor's schedule
 *2026-12-26*
@@ -176,6 +177,28 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 - **Limits:** one broker and one database on one disk, so losing the disk loses the data. The tests kill processes; they do not
   cut the power. No login and no encryption, so it listens on localhost only. The dashboards were checked, but no alerts are set.
 - **Evidence:** [crash tests and cost](results/pipeline.md)
+
+## 13. Run the model on the phone
+*2026-12-26. Provisional until it has been tried on a real phone.*
+- **Problem:** both server designs need every phone's raw motion data, all day.
+- **Decision:** a web page (`web/`) does the whole job in the browser: windows, features, model, averaging. By default it sends
+  nothing. Opened from the pipeline's gateway with `?send`, it reports only changes of activity, once it is sure of them.
+- **Running the model:** the plan was ONNX Runtime Web. Its WebAssembly file is 14.8 MB (3.8 MB compressed), for a model of 0.15 MB compressed. The
+  model is only decision trees, so about 15 lines of JavaScript run it from a 0.19 MB file (0.12 MB compressed), with nothing from a third party. If the
+  model became a neural network, ONNX Runtime Web would be the right choice again.
+- **Risk:** the preprocessing now exists twice, in Python and JavaScript, and could drift apart. `tests/test_web.py` runs both on the same
+  input. On 2,445 windows of real recordings every label was the same. One window's probabilities differed by 0.004, probably a value
+  within rounding of a tree's threshold; the others by less than 0.0001.
+- **Data sent:** about 10 KB an hour instead of 11 MB (readings as JSON at 50 Hz, without HTTP headers). Those recordings change activity more often
+  than a normal day. A binary format would cut the 11 MB to about 2 MB.
+- **Changes skip the log and the workers.** Nothing is left to compute, so the gateway writes them straight to Postgres. The phone keeps
+  each one until it is confirmed, and the key (device, time) drops repeats. Tried with the database stopped and the page reloaded: nothing was lost.
+- **iPhones report acceleration with the opposite sign** to Android. Uncorrected, turning along gravity would come out reversed. The page corrects it,
+  based on the browser's source code; it has not been checked on an iPhone.
+- **Cost:** the model can no longer be improved with the users' data, because it never arrives. A new model reaches a phone only when the page reloads.
+- **Limits:** browsers stop the sensors when the page is hidden or the screen locks, so this shows the design and is not an all-day tracker.
+  Battery use is not measured. The demo recording was fixed before seeing the model's answers; most of its walking is taken for stairs, marked "not sure".
+- **Evidence:** [match and data sent](results/phone_page.json)
 
 ## Mistakes worth remembering
 - **The replay stream repeated itself (2026-12-26).** An old `train_stream.npy` on the development machine joined UCI

@@ -8,6 +8,11 @@ CREATE TABLE IF NOT EXISTS predictions (
     received_at double precision NOT NULL, predicted_at double precision NOT NULL,
     PRIMARY KEY (device, epoch, window_end)      -- a replay after a crash cannot write a window twice
 );
+CREATE TABLE IF NOT EXISTS activity_changes (       -- from phones that run the model themselves
+    device text NOT NULL, at double precision NOT NULL, activity text NOT NULL, confidence real NOT NULL,
+    model text NOT NULL, received_at double precision NOT NULL,
+    PRIMARY KEY (device, at)                     -- sent again after a lost reply: stored once
+);
 CREATE TABLE IF NOT EXISTS snapshots (
     topic text NOT NULL, part int NOT NULL, next_offset bigint NOT NULL,
     state bytea NOT NULL, taken_at timestamptz NOT NULL DEFAULT now(),
@@ -46,3 +51,6 @@ def read_snapshot(cur, topic, part):
 
 RECENT = """SELECT epoch, window_end, probs, predicted_at, model FROM predictions
             WHERE device = %s ORDER BY epoch DESC, window_end DESC LIMIT %s"""
+
+ADD_CHANGE = "INSERT INTO activity_changes VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING"
+CHANGES = "SELECT at, activity, confidence, model FROM activity_changes WHERE device = %s ORDER BY at DESC LIMIT %s"

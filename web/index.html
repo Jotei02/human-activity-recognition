@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+<title>What am I doing?</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main>
+  <h1>What am I doing?</h1>
+  <p>Your phone's motion sensors, read by a small model that runs on the phone itself. <span id="privacy">Nothing is sent anywhere.</span></p>
+
+  <div class="buttons">
+    <button id="start" disabled>Use my sensors</button>
+    <button id="play" class="second" disabled>Play a recording</button>
+    <button id="stop" hidden>Stop</button>
+  </div>
+  <p id="message" role="status">Loading the model…</p>
+
+  <section id="answer" aria-live="polite">
+    <div id="activity">–</div>
+    <div id="sure">&nbsp;</div>
+    <div id="truth" hidden></div>
+  </section>
+
+  <figure>
+    <figcaption>Last 60 seconds. Hollow: not sure.<span id="lineKey" hidden> Line: what the person was really doing.</span></figcaption>
+    <div id="timeline"></div>
+  </figure>
+
+  <dl>
+    <div><dt>Sensor readings per second</dt><dd id="rate">–</dd></div>
+    <div><dt>Time to answer</dt><dd id="ms">–</dd></div>
+    <div><dt>Sent to a server</dt><dd id="sent">0 bytes</dd></div>
+  </dl>
+
+  <details>
+    <summary>How to try it, and where it goes wrong</summary>
+    <ul>
+      <li>Hold the phone against your waist or put it in a waist bag, then walk, stand, sit or take the stairs. Any angle works. A trouser pocket or a hand has not been tested.</li>
+      <li>Keep the screen on. Browsers stop the sensors when the page is hidden.</li>
+      <li>The first answer takes 3 to 4 seconds, and a new activity takes a few seconds to show.</li>
+      <li>It knows six activities and picks the closest for anything else. Lying down is not one of them.</li>
+      <li>On people and phone models it had never seen, its average score per activity (macro-F1) was 0.82 out of 1. It mixes up sitting with standing, and stairs up with stairs down.</li>
+    </ul>
+    <p>The recording is person 2 from the <a href="https://archive.ics.uci.edu/dataset/240/human+activity+recognition+using+smartphones">UCI HAR dataset</a> (Reyes-Ortiz et al., CC BY 4.0): the first 12 seconds of each of five activities, joined together. The model was not trained on it.</p>
+  </details>
+</main>
+</body>
+</html>

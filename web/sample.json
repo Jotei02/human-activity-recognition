@@ -1,0 +1,1 @@
+{"source": "UCI HAR Dataset (Reyes-Ortiz et al., CC BY 4.0), test set, person 2", "rate": 50, "scale": 2048, "seconds_each": 12, "labels": ["walk", "stairsup", "stairsdown", "sit", "stand"]}

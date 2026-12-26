@@ -1,0 +1,32 @@
+:root { color-scheme: light dark; --bg: #fcfcfb; --ink: #1c1c1a; --soft: #5f5e59; --line: #dddcd6; --mark: #2a6fc9; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1a1a19; --ink: #f2f1ec; --soft: #b3b1a8; --line: #3b3a37; --mark: #6ea8f0; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 34rem; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+p { margin: .5rem 0; }
+a { color: var(--mark); }
+.buttons { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0 .5rem; }
+button { font: inherit; font-weight: 600; min-height: 48px; padding: 0 1.1rem; border-radius: 8px; border: 1px solid var(--ink); background: var(--ink); color: var(--bg); cursor: pointer; }
+button.second { background: none; color: var(--ink); }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
+#message { color: var(--soft); min-height: 1.5em; }
+#answer { border-block: 1px solid var(--line); padding: 1rem 0; margin: 1rem 0; min-height: 8.5rem; }
+#activity { font-size: 2.5rem; font-weight: 700; line-height: 1.15; }
+#sure, #truth, figcaption, dt { color: var(--soft); }
+figure { margin: 0; }
+figcaption { font-size: .875rem; margin-bottom: .5rem; }
+#timeline svg { display: block; width: 100%; height: auto; }
+#timeline text { fill: var(--ink); font-size: 13px; }
+#timeline .grid { stroke: var(--line); }
+#timeline .yes { fill: var(--mark); stroke: var(--mark); }
+#timeline .no { fill: none; stroke: var(--mark); }
+#timeline .true { stroke: var(--ink); stroke-width: 2; }
+#timeline .axis { fill: var(--soft); font-size: 12px; }
+dl { margin: 1.25rem 0; }
+dl div { display: flex; justify-content: space-between; gap: 1rem; padding: .4rem 0; border-bottom: 1px solid var(--line); }
+dd { margin: 0; font-variant-numeric: tabular-nums; }
+summary { cursor: pointer; min-height: 44px; padding: .6rem 0; }
+li { margin: .35rem 0; }

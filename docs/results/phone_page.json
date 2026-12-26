@@ -1,0 +1,85 @@
+{
+ "windows": 2445,
+ "same_label": 2445,
+ "same_activity_shown": 2445,
+ "differ_by_over_1e-4": 1,
+ "largest_difference": 0.003857263173919573,
+ "activity_changes_per_hour": 81.0,
+ "bytes_per_hour_changes": 10242,
+ "bytes_per_hour_sensor_data": 11115042,
+ "note": "request bodies only, without HTTP headers",
+ "phones": [
+  {
+   "phone": "nexus4_1",
+   "windows": 278,
+   "same_label": 278,
+   "same_activity_shown": 278,
+   "differ_by_over_1e-4": 1,
+   "largest_difference": 0.003857263173919573,
+   "ms_per_window": 0.4026369999999986,
+   "activity_changes_sent": 5,
+   "sent_bytes": 629,
+   "raw_bytes_per_hour": 11139264
+  },
+  {
+   "phone": "nexus4_2",
+   "windows": 270,
+   "same_label": 270,
+   "same_activity_shown": 270,
+   "differ_by_over_1e-4": 0,
+   "largest_difference": 2.3834748330564537e-07,
+   "ms_per_window": 0.395228000000003,
+   "activity_changes_sent": 9,
+   "sent_bytes": 1138,
+   "raw_bytes_per_hour": 11128752
+  },
+  {
+   "phone": "s3_1",
+   "windows": 561,
+   "same_label": 561,
+   "same_activity_shown": 561,
+   "differ_by_over_1e-4": 0,
+   "largest_difference": 2.3489601985726694e-07,
+   "ms_per_window": 0.3954400000000078,
+   "activity_changes_sent": 12,
+   "sent_bytes": 1516,
+   "raw_bytes_per_hour": 11218860
+  },
+  {
+   "phone": "s3_2",
+   "windows": 560,
+   "same_label": 560,
+   "same_activity_shown": 560,
+   "differ_by_over_1e-4": 0,
+   "largest_difference": 3.231589774665977e-07,
+   "ms_per_window": 0.4029670000000465,
+   "activity_changes_sent": 9,
+   "sent_bytes": 1136,
+   "raw_bytes_per_hour": 10874232
+  },
+  {
+   "phone": "s3mini_1",
+   "windows": 543,
+   "same_label": 543,
+   "same_activity_shown": 543,
+   "differ_by_over_1e-4": 0,
+   "largest_difference": 2.3068834620332268e-07,
+   "ms_per_window": 0.40114399999998795,
+   "activity_changes_sent": 10,
+   "sent_bytes": 1272,
+   "raw_bytes_per_hour": 11146176
+  },
+  {
+   "phone": "s3mini_2",
+   "windows": 233,
+   "same_label": 233,
+   "same_activity_shown": 233,
+   "differ_by_over_1e-4": 0,
+   "largest_difference": 2.0796665201050502e-07,
+   "ms_per_window": 0.4061930000000018,
+   "activity_changes_sent": 10,
+   "sent_bytes": 1265,
+   "raw_bytes_per_hour": 11182968
+  }
+ ]
+}

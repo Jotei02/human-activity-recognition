@@ -4,9 +4,9 @@ Tells what a person is doing (walking, going up or down stairs, sitting, standin
 
 The first version scored 0.80 on its own lab test data and 0.12 on recordings from other phones. This version was built around the reasons for that: phones worn at another angle, late data, wrong clocks. Every change is in the [decision log](docs/decisions.md).
 
-## Two designs, same model
+## Three designs, same model
 
-It is built twice, to measure what a crash-proof system costs compared with a simple one:
+The server side is built twice, to measure what a crash-proof system costs compared with a simple one:
 
 | | Single server | Pipeline |
 |---|---:|---:|
@@ -18,6 +18,8 @@ It is built twice, to measure what a crash-proof system costs compared with a si
 
 **Choose the single server** when a restart may forget recent history. **Choose the pipeline** when nothing may be lost: it costs about 60% more processor time and three more parts. It does not recover faster. [How this was measured](docs/results/pipeline.md).
 
+**The third design runs the model on the phone**, in a web page. It sends about 10 KB an hour (only changes of activity) instead of 11 MB of sensor data, or nothing at all. It gave the server's label on all 2,445 windows tested. Choose it when motion data should stay on the phone. It has not been tried on a real phone yet. [Details](docs/decisions.md#13-run-the-model-on-the-phone).
+
 ## Try it
 
 ```bash
@@ -27,7 +29,7 @@ pip install -r requirements-serve.txt aiohttp
 python -m pipeline.kill_test --design b --compose --synthetic --settle 10      # kill a worker, then count what was lost
 ```
 
-API: http://localhost:8000/docs. Dashboards: http://localhost:3000. Stop it with `docker compose down` (add `-v` to delete the data too).
+Phone page: http://localhost:8000/phone/ (on a computer, press "Play a recording"; add `?send` to report activity changes). API: http://localhost:8000/docs. Dashboards: http://localhost:3000. Stop it with `docker compose down` (add `-v` to delete the data too).
 
 ## Architecture
 
@@ -239,6 +241,7 @@ The image contains only the serving code and `model/hhar/`.
 ```
 inference/api/     FastAPI app, queue, workers
 pipeline/          gateway, workers, storage, crash test and cost comparison; started by compose.yaml
+web/               the phone page: plain HTML and JavaScript, no libraries
 utils/             windows, features, models, recent predictions, metrics
 training/          model comparison, window sizes, and the model that ships (final.py)
 replay/            real HHAR recordings, device faults, and a check of the live service
@@ -271,6 +274,7 @@ FUTURE_WORK.md     prioritised improvements
 - **Only waist-worn phones have been tested.** Turning the phone was simulated by rotating recordings. A pocket or a hand also changes the movement itself, and that is untested.
 - HHAR has nine people and phones released in 2012. It has no "lying down", so the model cannot answer that.
 - Smartwatches are not supported: models trained on phones do badly on them.
+- The phone page has only been tested in a desktop browser with recorded data. Browsers stop the sensors when the page is hidden.
 - The crash tests kill processes; they do not cut the power or lose a disk.
 - The single server keeps only the last 600 predictions per device, in memory.
 - Load-test numbers come from one machine with client and server co-located, and from synthetic replay of recorded data with ideal 50 Hz timing. Real phones add jitter, bursts and dropped packets, which this does not model.

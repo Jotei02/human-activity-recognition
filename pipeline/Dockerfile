@@ -9,6 +9,7 @@ RUN pip install -r requirements-pipeline.txt
 
 COPY utils/ utils/
 COPY pipeline/ pipeline/
+COPY web/ web/
 COPY model/hhar/ model/hhar/
 
 RUN useradd --no-create-home har

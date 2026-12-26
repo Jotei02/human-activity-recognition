@@ -8,14 +8,17 @@ import asyncio
 import threading
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import List
 
 import numpy as np
+import psycopg
 from confluent_kafka import KafkaException, Producer
 from fastapi import FastAPI, HTTPException, Query, Response, WebSocket, WebSocketDisconnect
+from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from psycopg_pool import AsyncConnectionPool
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from pipeline import config, storage
 from pipeline.kafka import create_topic
@@ -26,6 +29,7 @@ from utils.store import current, row
 MAX_BATCH = 500
 ACCEPTED = Counter("har_gateway_samples_total", "Samples stored by the broker")
 REFUSED = Counter("har_gateway_refused_total", "Batches not stored; the phone must send them again", ["reason"])
+CHANGES = Counter("har_gateway_activity_changes_total", "Activity changes stored, from phones that run the model themselves")
 STORE_TIME = Histogram("har_gateway_store_seconds", "Time until the broker confirmed a batch",
                        buckets=(.002, .005, .01, .02, .05, .1, .2, .5, 1, 2, 5))
 model = ActivityModel()
@@ -152,6 +156,43 @@ async def live(ws: WebSocket, user_id: int):
         gone.cancel()
 
 
+class ActivityChange(BaseModel):
+    at: float = Field(allow_inf_nan=False)           # the phone's clock, seconds since 1970
+    activity: str
+    confidence: float = Field(ge=0, le=1)
+
+
+class ActivityChanges(BaseModel):
+    user_id: int
+    model_version: str = Field(max_length=64)
+    changes: List[ActivityChange] = Field(min_length=1, max_length=MAX_BATCH)
+
+
+@app.post("/activity_changes")
+async def add_changes(body: ActivityChanges):
+    """From a phone that runs the model itself (web/). There is nothing left to compute, so it skips the log and the
+    workers. A 200 means Postgres has stored it."""
+    if any(c.activity not in (*model.labels, "stopped") for c in body.changes):
+        raise HTTPException(422, f"activity must be one of {[*model.labels, 'stopped']}")
+    now, new = time.time(), 0
+    try:
+        async with app.state.db.connection(timeout=3) as c, c.cursor() as cur:
+            for e in body.changes:
+                await cur.execute(storage.ADD_CHANGE, (str(body.user_id), e.at, e.activity, e.confidence, body.model_version, now))
+                new += cur.rowcount
+    except psycopg.OperationalError:
+        raise HTTPException(503, "not stored, send again")
+    CHANGES.inc(new)
+    return {"status": "stored", "new": new}
+
+
+@app.get("/devices/{user_id}/activity_changes")
+async def get_changes(user_id: int, limit: int = Query(60, ge=1, le=3600)):
+    async with app.state.db.connection() as c:
+        rows = await (await c.execute(storage.CHANGES, (str(user_id), limit))).fetchall()
+    return {"user_id": user_id, "changes": [{"at": a, "activity": b, "confidence": round(p, 4), "model_version": v} for a, b, p, v in rows[::-1]]}
+
+
 @app.get("/healthz")
 async def healthz():
     """Healthy means it can do both jobs: store data and answer questions."""
@@ -159,11 +200,17 @@ async def healthz():
         await asyncio.to_thread(app.state.log.p.list_topics, config.TOPIC, 2)
     except KafkaException:
         raise HTTPException(503, "the broker is not reachable")
-    async with app.state.db.connection(timeout=2) as c:
-        await c.execute("SELECT 1")
+    try:
+        async with app.state.db.connection(timeout=2) as c:
+            await c.execute("SELECT 1")
+    except psycopg.OperationalError:
+        raise HTTPException(503, "the database is not reachable")
     return {"status": "ok"}
 
 
 @app.get("/metrics")
 async def metrics():
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+
+app.mount("/phone", StaticFiles(directory=Path(__file__).resolve().parent.parent / "web", html=True))
