@@ -6,6 +6,7 @@ Run the model comparison on Kaggle CPUs (private kernels, no GPU).
     python -m kaggle_runs.launch train NAME      # only the job that starts with this model
     python -m kaggle_runs.launch wait prep|train|NAME # until done; exits 1 if any kernel failed
     python -m kaggle_runs.launch final           # train the model that ships, after prep; wait final
+    python -m kaggle_runs.launch server          # the extra models of design D; wait server; fetch-server DIR
     python -m kaggle_runs.launch none            # compare versions that can say "none of these"; wait none; fetch-none DIR
     python -m kaggle_runs.launch prep-sizes | train-sizes | wait sizes-prep|sizes | fetch-sizes DIR
                                                  # the same for windows of 1.28 to 10.24 s
@@ -149,6 +150,14 @@ def main():
     elif cmd == "train-sizes":
         for name, job in SIZE_JOBS.items():
             push(name, size_steps(*job), [SIZES_PREP])
+    elif cmd == "server":
+        push("har-server", ["pip install -q onnxmltools onnxruntime onnx"] + parallel(
+            [f"python -m training.server_models --windows $WINDOWS --out $OUT/server --only {m}" for m in ("cnn", "cnn_rot", "cnn_gru", "cnn_upright", "xgb_rich")]), [PREP])
+    elif cmd == "wait" and arg == "server":
+        wait(["har-server"])
+    elif cmd == "fetch-server" and arg:
+        Path(arg).mkdir(parents=True, exist_ok=True)
+        print(kaggle("kernels", "output", f"{username()}/har-server", "-p", arg, check=False)[-300:])
     elif cmd == "none":
         fits = [f"python -m training.none_of_these fit --windows $OUT/hhar_windows_none.npz --seed {s} --out $OUT/none_seed{s}.npz" for s in range(SEEDS)]
         push("har-none", PREP_STEPS[:-1] + ["python -m training.windows --none --out $OUT/hhar_windows_none.npz --workers 4"] + parallel(fits)

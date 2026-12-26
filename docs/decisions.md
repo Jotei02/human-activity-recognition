@@ -228,6 +228,27 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 - **Next, if picked up again:** recordings of phones being handled, or showing a new activity only after it has lasted a few seconds. Neither is tested.
 - **Evidence:** [comparison](results/none_of_these.json); repeat with `python -m kaggle_runs.launch none`
 
+## 15. Ask a server when the phone is unsure (design D)
+*2026-12-26. Open: waits for the UCI test.*
+- **Problem:** the phone's least certain 20% of answers are right only 58% of the time. Would a server do better on those?
+- **Rule, fixed before the run:** sending at most 20% of answers, macro-F1 must rise by at least 0.02 with an interval above zero; it must not get
+  worse when every window is turned to a random angle; and it must beat a rival that needs no server, the phone looking back over 10.24 s.
+- **Tested** on saved predictions for people and a phone model not in training. Five server options were compared; the option was picked for
+  each person from the other eight. The average of six models, the phone's own included, was picked every time.
+
+  | | Change in macro-F1 (phone alone: 0.82) |
+  |---|---|
+  | Phone and server, as worn | +0.052 [0.039, 0.068] |
+  | Phone and server, turned to random angles | +0.009 [-0.003, 0.021] |
+  | Phone and server against the phone looking back, on the 41,855 answers with 10 s of data | +0.020 [0.001, 0.038] |
+
+- **Result:** all three parts pass, the last one barely. On the unsure answers the six are right 83% of the time.
+- **Limits:** everyone in HHAR wore the phone the same way round, and most of the gain is gone when the angle changes.
+- **Cost:** the raw data for those answers is about 35% of everything recorded, because each answer needs 4.56 s.
+- **The server may not be needed for this:** the extra models look small enough to run on the phone. Not measured yet.
+- **Next test, rule also fixed in advance:** the same six on UCI HAR. If asking the server lowers macro-F1 there, design D is not built.
+- **Evidence:** [comparison](results/phone_and_server.json); code in `training/phone_and_server.py`, `server_models.py`, `server_on_uci.py`
+
 ## Mistakes worth remembering
 - **The replay stream repeated itself (2026-12-26).** An old `train_stream.npy` on the development machine joined UCI
   windows without removing their 50% overlap, so every 1.28 s overlap was sent twice. `scripts/prepare_data.py` was already right, and the file was
