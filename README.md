@@ -2,7 +2,7 @@
 
 Tells what a person is doing (walking, going up or down stairs, sitting, standing, cycling) from their phone's motion sensors, live, for many phones at once. Built with FastAPI, ONNX Runtime, Redpanda (Kafka), Postgres and Grafana.
 
-The first version scored 0.80 on its own lab test data and 0.12 on recordings from other phones. This version was built around the reasons for that: phones worn at another angle, late data, wrong clocks. Every change is in the [decision log](docs/decisions.md).
+The first version scored 0.80 on its own lab test data and 0.12 on recordings from other phones. (On the five activities both datasets share, the fair comparison is 0.76 against 0.12.) This version was built around the reasons for that: phones worn at another angle, late data, wrong clocks. Every change is in the [decision log](docs/decisions.md).
 
 **[Try it on your phone](https://jotei02-activity-on-your-phone.static.hf.space)**: the model runs in the browser and nothing is sent. On a computer, play the recording.
 
