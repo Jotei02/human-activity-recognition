@@ -1,0 +1,148 @@
+{
+ "windows": {
+  "activity": 58215,
+  "none": 8022
+ },
+ "seeds": 3,
+ "versions": {
+  "six": {
+   "macro_f1_six_activities": [
+    0.817,
+    0.767,
+    0.862
+   ],
+   "real_activity_called_none": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "none_recognised": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "none_called_an_activity_and_sure": [
+    0.648,
+    0.59,
+    0.701
+   ],
+   "none_called_bike_and_sure": [
+    0.062,
+    0.046,
+    0.08
+   ],
+   "sure_and_right_on_activities": [
+    0.889,
+    0.851,
+    0.924
+   ],
+   "sure_share_of_activities": [
+    0.798,
+    0.762,
+    0.836
+   ]
+  },
+  "seven": {
+   "macro_f1_six_activities": [
+    0.749,
+    0.684,
+    0.81
+   ],
+   "real_activity_called_none": [
+    0.132,
+    0.101,
+    0.162
+   ],
+   "none_recognised": [
+    0.522,
+    0.432,
+    0.618
+   ],
+   "none_called_an_activity_and_sure": [
+    0.422,
+    0.334,
+    0.506
+   ],
+   "none_called_bike_and_sure": [
+    0.017,
+    0.006,
+    0.034
+   ],
+   "sure_and_right_on_activities": [
+    0.846,
+    0.798,
+    0.886
+   ],
+   "sure_share_of_activities": [
+    0.799,
+    0.761,
+    0.842
+   ]
+  },
+  "gate": {
+   "macro_f1_six_activities": [
+    0.686,
+    0.596,
+    0.763
+   ],
+   "real_activity_called_none": [
+    0.234,
+    0.155,
+    0.314
+   ],
+   "none_recognised": [
+    0.643,
+    0.546,
+    0.73
+   ],
+   "none_called_an_activity_and_sure": [
+    0.357,
+    0.27,
+    0.454
+   ],
+   "none_called_bike_and_sure": [
+    0.009,
+    0.002,
+    0.018
+   ],
+   "sure_and_right_on_activities": [
+    0.82,
+    0.762,
+    0.865
+   ],
+   "sure_share_of_activities": [
+    0.766,
+    0.686,
+    0.845
+   ]
+  }
+ },
+ "against_six": {
+  "seven": {
+   "macro_f1_change": [
+    -0.067,
+    -0.103,
+    -0.035
+   ],
+   "wrong_sure_change": [
+    -0.227,
+    -0.288,
+    -0.169
+   ],
+   "passes_the_rule": false
+  },
+  "gate": {
+   "macro_f1_change": [
+    -0.131,
+    -0.189,
+    -0.078
+   ],
+   "wrong_sure_change": [
+    -0.292,
+    -0.38,
+    -0.207
+   ],
+   "passes_the_rule": false
+  }
+ }
+}

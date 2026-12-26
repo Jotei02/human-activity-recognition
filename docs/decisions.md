@@ -205,6 +205,29 @@ rewritten when it turns out wrong: a later one replaces it and says so.
   activities, probably while the phone was being handled. The model has no answer for "none of these". Stairs down was the weakest.
 - **Evidence:** [match and data sent](results/phone_page.json)
 
+## 14. No "none of these" answer for now
+*2026-12-26. Follows from the false "cycling" in entry 13.*
+- **Problem:** the model must call everything one of six activities, including turning round or handling the phone.
+- **Rule, fixed before the run:** replace the model only if wrong "sure" answers between activities at least halve, and macro-F1 on
+  the six activities falls by at most 0.02.
+- **Options tried**, on people and a phone model not in training (three seeds, averaged over 3 s). HHAR marks the time between activities as
+  "null", which gave 8,022 windows. Each version's threshold was set so that it is sure about 80% of the real activities.
+
+  | Version | Wrong and sure, between activities | Of these, "cycling" | Macro-F1, six activities | Real activity called "none" |
+  |---|---|---|---|---|
+  | Current model | 65% | 6.2% | 0.82 | – |
+  | "None" as a seventh class | 42% | 1.7% | 0.75 | 13% |
+  | A second model that decides activity or none | 36% | 0.9% | 0.69 | 23% |
+
+- **Decision:** keep the current model. Neither version passes either half of the rule. (For the second model the threshold could not reach 80%:
+  it was sure about 77%, which if anything makes its 36% look better.)
+- **What it does show:** false "cycling" fell by more than two thirds in both. The price was hiding 13–23% of real activity.
+- **Cost:** the known fault stays. Between activities the model is wrong and sure about two thirds of the time.
+- **Limits:** "null" may contain some real activity, such as standing still, which would count against every version. Nine people, and none of
+  them recorded handling a phone on purpose.
+- **Next, if picked up again:** recordings of phones being handled, or showing a new activity only after it has lasted a few seconds. Neither is tested.
+- **Evidence:** [comparison](results/none_of_these.json); repeat with `python -m kaggle_runs.launch none`
+
 ## Mistakes worth remembering
 - **The replay stream repeated itself (2026-12-26).** An old `train_stream.npy` on the development machine joined UCI
   windows without removing their 50% overlap, so every 1.28 s overlap was sent twice. `scripts/prepare_data.py` was already right, and the file was

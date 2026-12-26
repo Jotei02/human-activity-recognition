@@ -276,7 +276,7 @@ FUTURE_WORK.md     prioritised improvements
 - **Only waist-worn phones have been tested.** Turning the phone was simulated by rotating recordings. A pocket or a hand also changes the movement itself, and that is untested.
 - HHAR has nine people and phones released in 2012. It has no "lying down", so the model cannot answer that.
 - Smartwatches are not supported: models trained on phones do badly on them.
-- The phone page has been tried by one person on one Android phone, held at the waist, and never on an iPhone. It has no "none of these" answer, so handling the phone can show as cycling. Browsers stop the sensors when the page is hidden.
+- The phone page has been tried by one person on one Android phone, held at the waist, and never on an iPhone. It has no "none of these" answer, so handling the phone can show as cycling. Between activities the model is wrong and sure about two thirds of the time; two fixes were tried and [cost too much accuracy](docs/decisions.md#14-no-none-of-these-answer-for-now). Browsers stop the sensors when the page is hidden.
 - The crash tests kill processes; they do not cut the power or lose a disk.
 - The single server keeps only the last 600 predictions per device, in memory.
 - Load-test numbers come from one machine with client and server co-located, and from synthetic replay of recorded data with ideal 50 Hz timing. Real phones add jitter, bursts and dropped packets, which this does not model.

@@ -35,7 +35,7 @@ Prioritised by how much each item improves the project for the effort. Items mar
 18. **Calibrate confidence** (temperature scaling) and add an "uncertain" output below a threshold, since the service already returns a confidence.
 19. **Quantization trade-off.** Report int8 accuracy and latency deltas per class, and check whether int8 helps for a model this small.
 
-- **A "none of these" answer.** On a real phone, handling it showed as cycling, sometimes marked sure. HHAR marks the time between activities, which could serve as training data.
+- **A "none of these" answer.** On a real phone, handling it showed as cycling, sometimes marked sure. Training on the time between activities was tried on 2026-12-26 and cost too much accuracy ([decision 14](docs/decisions.md#14-no-none-of-these-answer-for-now)). Open: recordings of phones being handled, or waiting a few seconds before showing a new activity.
 
 ## 5. Engineering hygiene
 
