@@ -1,7 +1,5 @@
 """
-What a real phone does that the lab replay does not. The tests marked xfail are known failures of
-the current design: they document why the buffer moves to event time. strict=True makes them fail
-the build once the behaviour is fixed, so the marker cannot go stale.
+What a real phone does that the lab replay does not: the original buffer fails, the new one does not.
 """
 import os
 import sys
@@ -12,6 +10,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from utils.buffer import SlidingWindow  # noqa: E402
+from utils.event_window import EventTimeWindow  # noqa: E402
 
 
 def batch(end, n=50):
@@ -30,18 +29,13 @@ def test_live_phone_gets_a_window():
     assert buf.is_full() and buf.get_window() is not None
 
 
-@pytest.mark.xfail(strict=True, reason="samples older than 10 s by the server's clock are discarded")
-def test_backlog_after_30_s_offline_is_kept():
-    buf = SlidingWindow(6)
-    feed(buf, time.time() - 30, 5)          # recorded 30 s ago, delivered on reconnect
-    assert buf.is_full()
-
-
-@pytest.mark.xfail(strict=True, reason="freshness is judged by the server's clock, not the phone's")
-def test_phone_with_a_slow_clock_is_served():
-    buf = SlidingWindow(6)
-    feed(buf, time.time() - 60 - 4, 5)      # live data from a phone whose clock is 60 s behind
-    assert buf.is_full()
+@pytest.mark.parametrize("seconds_behind", [30, 64], ids=["backlog after 30 s offline", "clock 60 s slow"])
+def test_data_that_looks_old_to_the_server(seconds_behind):
+    first = time.time() - seconds_behind
+    old, new = SlidingWindow(6), EventTimeWindow()
+    feed(old, first, 5)
+    assert len(old) == 0                    # every sample was discarded
+    assert sum(len(new.add(*batch(first + k))) for k in range(5)) >= 2
 
 
 def test_lost_data_is_rejected_not_invented():

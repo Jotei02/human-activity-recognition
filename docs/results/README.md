@@ -1,6 +1,6 @@
 # Two open questions, answered (2026-12-26)
 
-See also: [what real device timestamps look like](hhar.md).
+See also: [what real device timestamps look like](hhar.md), and [the old and new buffer under faults](late_data.md).
 
 Machine: Intel Core i5-13420H, WSL2, Python 3.12, sharing two cores. These numbers are for comparison within each table,
 not with the load test in the main README, which had the whole CPU.

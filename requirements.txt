@@ -16,3 +16,8 @@ uvicorn[standard]
 pydantic
 aiohttp
 requests
+
+# Replay of real recordings (replay/, scripts/profile_hhar.py)
+polars
+pytest
+httpx

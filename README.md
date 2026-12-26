@@ -13,16 +13,17 @@ flowchart LR
     PN[Phone / user N] -->|same| API
     API[FastAPI<br/>/ingest, /ingest_batch] -->|enqueue| Q[(asyncio.Queue)]
     Q --> W[4 async workers]
-    W --> B[Per-user SlidingWindow<br/>time-aware, 2.56 s]
-    B -->|resample to 128 x 6<br/>reject if gap > 0.2 s| F[Features<br/>mean, std, RMS = 13]
+    W --> B[Per-device EventTimeWindow<br/>sensor time, 2.56 s every 1 s]
+    B -->|resample to 128 x 6<br/>wait if gap > 0.2 s| F[Features<br/>mean, std, RMS = 13]
     F --> S[StandardScaler]
     S --> O[ONNX Runtime<br/>MLP]
-    O --> L[label + confidence]
+    O --> L[(recent predictions<br/>in memory)]
+    L --> R[GET /devices/id/latest<br/>and /history]
     W -.-> M[MetricsCollector]
     M --> ME[GET /metrics<br/>p50/p95/p99, queue depth,<br/>worker busy time]
 ```
 
-Both endpoints only validate and enqueue, so request handling never waits on inference. Workers pull items, update that user's buffer, and run inference once the buffer holds a full valid window. `/ingest` takes one sample per request; `/ingest_batch` takes a block of samples with their capture timestamps.
+Both endpoints only validate and enqueue, so request handling never waits on inference. Workers pull items, update that user's buffer, and run inference on every window the new data completes. `/ingest` takes one sample per request; `/ingest_batch` takes a block of samples with their capture timestamps.
 
 ## Results
 
@@ -102,7 +103,9 @@ Sitting and standing are separated mostly by the accelerometer mean, which refle
 
 ## Design choices
 
-**Time-aware window instead of a fixed-length buffer.** Phone sensors do not deliver exactly 50 samples per second: packets arrive late, out of order, or not at all. A "last 128 samples" ring buffer would silently stretch or compress the signal in those cases and feed the model something it never saw in training. `SlidingWindow` instead stores `(timestamp, sample)` pairs sorted by time, takes the most recent 2.56 s, and linearly interpolates onto 128 evenly spaced points, which matches how the UCI windows were built. If any gap inside the window exceeds 0.2 s the window is rejected and counted as dropped, because interpolating across a hole would invent data. The drop rate and the largest rejecting gap are exposed in `/metrics`.
+**Windows follow the sensor's clock.** Real phones and watches deliver late, resend data and have wrong clocks ([what that looks like](docs/results/hhar.md)). `EventTimeWindow` never compares a device's time with the server's. Each window is predicted once, as soon as its data is complete, and a gap does not hold up newer windows. In replays of real recordings with a 30 s outage it produced every window, where the original buffer produced 69–77% ([comparison](docs/results/late_data.md)). The original stays available as `BUFFER=server_clock`; the load tests above were run with it.
+
+**The original window: time-aware, but on the server's clock.** Phone sensors do not deliver exactly 50 samples per second: packets arrive late, out of order, or not at all. A "last 128 samples" ring buffer would silently stretch or compress the signal in those cases and feed the model something it never saw in training. `SlidingWindow` instead stores `(timestamp, sample)` pairs sorted by time, takes the most recent 2.56 s, and linearly interpolates onto 128 evenly spaced points, which matches how the UCI windows were built. If any gap inside the window exceeds 0.2 s the window is rejected and counted as dropped, because interpolating across a hole would invent data. The drop rate and the largest rejecting gap are exposed in `/metrics`.
 
 **ONNX Runtime for serving.** Training happens in PyTorch (MLP) and XGBoost, but the service only needs forward passes. Exporting to ONNX removes the PyTorch dependency from the serving image, gives one runtime for both model families, and allows int8 quantization. Whether it is actually faster here is an empirical question, so the benchmark table compares PyTorch, ONNX fp32 and ONNX int8 on latency, size and F1 rather than assuming. For a model this small, per-call overhead matters more than arithmetic, so differences may be modest.
 
@@ -156,7 +159,7 @@ python tests/parity_test.py --uci "data/raw/UCI HAR Dataset"
 
 A single manual run against an already-running server is also possible: `python load_test.py --users 20 --batch-size 50`. Restart the server between runs, because `/metrics` counters are cumulative.
 
-Server settings (environment variables): `NUM_WORKERS` (default 4), `METRICS_WINDOW` (latency samples kept for percentiles, default 500), `INFER_MODE` (`per_batch` or `per_sample`), `DEBUG_GAPS=1` (print where a user's timestamp stream has a hole).
+Server settings (environment variables): `BUFFER` (`event_time` or `server_clock`), `STRIDE_S` (seconds between predictions, default 1), `LATENESS_S` (how late data may arrive, default 60), `NUM_WORKERS` (default 4), `METRICS_WINDOW` (latency samples kept for percentiles, default 500), `INFER_MODE` (`per_batch` or `per_sample`, for `server_clock` only), `DEBUG_GAPS=1` (print where a user's timestamp stream has a hole).
 
 ### Docker
 
@@ -192,13 +195,13 @@ FUTURE_WORK.md     prioritised improvements
 
 ## Known issues and future work
 
-- **Late data is discarded.** The buffer judges freshness by the server's clock, so a phone that reconnects after 30 s loses its backlog, and a phone with a slow clock is never served. Both are recorded as known failures in `tests/test_real_phones.py`.
+- **State is lost on restart.** Buffers and predictions live in the server's memory.
 - **Scaling and polish.** See [FUTURE_WORK.md](FUTURE_WORK.md) for the full prioritised list.
 
 ## Limitations
 
 - UCI HAR was recorded with the phone at the waist in a lab setting. Performance on other placements or users is untested.
-- The service measures prediction latency but does not yet store or return predictions. There is no endpoint that serves the latest label per user.
+- Predictions are kept in memory only: the last 600 per device.
 - Load-test numbers come from one machine with client and server co-located, and from synthetic replay of recorded data with ideal 50 Hz timing. Real phones add jitter, bursts and dropped packets, which this does not model.
 - Latency percentiles come from a rolling in-memory window, not a time-series store. In batched mode there are far fewer predictions per run, so each percentile rests on fewer samples.
 - End-to-end latency is server-side. For batched requests it excludes up to a second the phone spent collecting the batch.

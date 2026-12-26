@@ -1,0 +1,50 @@
+{
+ "server_clock": [
+  {
+   "buffer": "server_clock",
+   "users": 400,
+   "rate_hz": 50.0,
+   "predictions": 4000,
+   "dropped": 0,
+   "server_core_use": 0.6,
+   "cpu_us_per_sample": 30.2,
+   "e2e_p50_ms": 0.981,
+   "e2e_p99_ms": 3.184
+  },
+  {
+   "buffer": "server_clock",
+   "users": 400,
+   "rate_hz": 50.0,
+   "predictions": 4000,
+   "dropped": 0,
+   "server_core_use": 0.56,
+   "cpu_us_per_sample": 28.0,
+   "e2e_p50_ms": 0.897,
+   "e2e_p99_ms": 2.964
+  }
+ ],
+ "event_time": [
+  {
+   "buffer": "event_time",
+   "users": 400,
+   "rate_hz": 50.0,
+   "predictions": 3784,
+   "dropped": 0,
+   "server_core_use": 0.56,
+   "cpu_us_per_sample": 28.2,
+   "e2e_p50_ms": 0.918,
+   "e2e_p99_ms": 2.752
+  },
+  {
+   "buffer": "event_time",
+   "users": 400,
+   "rate_hz": 50.0,
+   "predictions": 3784,
+   "dropped": 0,
+   "server_core_use": 0.59,
+   "cpu_us_per_sample": 29.7,
+   "e2e_p50_ms": 0.984,
+   "e2e_p99_ms": 3.302
+  }
+ ]
+}

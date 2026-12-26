@@ -9,7 +9,8 @@ Three modes send the same samples. They differ in how many requests and predicti
     per_sample   1 request per 50 samples, 1 prediction per sample
     per_batch    1 request and 1 prediction per 50 samples
 
-The server is pinned to one core and the load generator to another, and the CPU time of each
+This isolates the original buffer (BUFFER=server_clock); the event-time buffer predicts once per
+sensor second however the samples are sent. The server is pinned to one core and the load generator to another, and the CPU time of each
 is recorded, so a slow load generator cannot be mistaken for a slow server. Linux only.
 
     python scripts/bottleneck.py --users 80 --duration 15 --repeats 3
@@ -36,7 +37,7 @@ def cpu_seconds(pid):
 
 def run(mode, users, duration, port, stream, cores):
     batch, infer = MODES[mode]
-    env = dict(os.environ, INFER_MODE=infer, METRICS_WINDOW=str(int(users * 50 * duration * 1.2) + 1000),
+    env = dict(os.environ, BUFFER="server_clock", INFER_MODE=infer, METRICS_WINDOW=str(int(users * 50 * duration * 1.2) + 1000),
                PYTHONPATH=os.getcwd(), OMP_NUM_THREADS="1")
     srv = subprocess.Popen(["taskset", "-c", cores[0], sys.executable, "-m", "uvicorn", "inference.api.main:app",
                             "--port", str(port), "--log-level", "warning"], env=env)

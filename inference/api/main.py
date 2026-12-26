@@ -1,5 +1,7 @@
 import asyncio
+import hashlib
 import logging
+import math
 import os
 import time
 from collections import defaultdict
@@ -8,13 +10,15 @@ from contextlib import asynccontextmanager
 from typing import List
 
 import numpy as np
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel
 
 from utils.buffer import SlidingWindow
+from utils.event_window import EventTimeWindow
 from utils.features import extract_features
 from utils.metrics import MetricsCollector
 from utils.predictor import ONNXPredictor
+from utils.store import PredictionStore
 from inference.api.queue import sensor_queue
 
 logger = logging.getLogger(__name__)
@@ -23,8 +27,19 @@ logger = logging.getLogger(__name__)
 # Shared state
 # ------------------------------------------------------------------
 
-buffers = defaultdict(lambda: SlidingWindow(n_channels=6, n_samples=128))
-predictor = ONNXPredictor("model/mlp_model.onnx", "model/scaler.pkl")
+# event_time   - windows follow the sensor's clock; late data is kept (default)
+# server_clock - the original buffer, which discards samples over 10 s old. Kept for comparison.
+BUFFER = os.getenv("BUFFER", "event_time")
+if BUFFER not in ("event_time", "server_clock"):
+    raise ValueError(f"BUFFER must be event_time or server_clock, got {BUFFER!r}")
+STRIDE_S = float(os.getenv("STRIDE_S", "1.0"))        # one prediction per this many sensor seconds
+LATENESS_S = float(os.getenv("LATENESS_S", "60"))     # how old late data may be and still be used
+buffers = defaultdict(lambda: EventTimeWindow(stride=STRIDE_S, lateness=LATENESS_S)
+                      if BUFFER == "event_time" else SlidingWindow(n_channels=6, n_samples=128))
+MODEL_PATH = "model/mlp_model.onnx"
+predictor = ONNXPredictor(MODEL_PATH, "model/scaler.pkl")
+MODEL_VERSION = hashlib.sha256(open(MODEL_PATH, "rb").read()).hexdigest()[:12]
+store = PredictionStore()
 # Warm-up: the first ONNX Runtime calls allocate buffers / initialise kernels and are
 # several times slower than steady state. Do them before serving so that one-off cost
 # doesn't show up as a latency outlier in /metrics (it dominated p99 for short runs).
@@ -37,7 +52,7 @@ metrics = MetricsCollector(window_size=int(os.getenv("METRICS_WINDOW", "500")))
 
 NUM_WORKERS = int(os.getenv("NUM_WORKERS", "4"))
 
-# How often a *batched* request triggers inference:
+# Only for BUFFER=server_clock. How often a *batched* request triggers inference:
 #   per_batch  - append the whole batch, then run one window/inference (default;
 #                a phone sending 1 s of data wants one fresh prediction, not 50)
 #   per_sample - append and infer after every sample in the batch, i.e. the same
@@ -104,6 +119,8 @@ class SensorBatch(BaseModel):
 @app.post("/ingest")
 async def ingest(data: SensorReading):
     sample = [data.ax, data.ay, data.az, data.gx, data.gy, data.gz]
+    if not all(map(math.isfinite, (data.ts, *sample))):
+        raise HTTPException(422, "values must be finite numbers")
     await sensor_queue.put((data.user_id, [data.ts], [sample], time.perf_counter()))
     metrics.record_queued(1)
     return {"status": "queued"}
@@ -116,9 +133,33 @@ async def ingest_batch(batch: SensorBatch):
         raise HTTPException(422, f"batch size must be 1..{MAX_BATCH}, got {n}")
     if len(batch.samples) != n or any(len(s) != 6 for s in batch.samples):
         raise HTTPException(422, "samples must be a list of len(ts) rows with 6 channels each")
+    if not np.isfinite(batch.ts).all() or not np.isfinite(batch.samples).all():
+        raise HTTPException(422, "values must be finite numbers")
     await sensor_queue.put((batch.user_id, batch.ts, batch.samples, time.perf_counter()))
     metrics.record_queued(n)
     return {"status": "queued", "samples": n}
+
+
+@app.get("/devices/{user_id}/latest")
+async def latest(user_id: int):
+    """What is this device doing now? `activity` is smoothed, `label` is the newest window alone."""
+    row = store.latest(user_id)
+    if row is None:
+        raise HTTPException(404, "no prediction for this device yet")
+    return {"user_id": user_id, "model_version": MODEL_VERSION, **row}
+
+
+@app.get("/devices/{user_id}/history")
+async def history(user_id: int, limit: int = Query(60, ge=1, le=600)):
+    rows = store.history(user_id, limit)
+    if rows is None:
+        raise HTTPException(404, "no prediction for this device yet")
+    return {"user_id": user_id, "model_version": MODEL_VERSION, "predictions": rows}
+
+
+@app.get("/healthz")
+async def healthz():
+    return {"status": "ok", "model_version": MODEL_VERSION}
 
 
 @app.get("/metrics")
@@ -138,7 +179,11 @@ async def get_metrics():
     worker util  > 0.9   → worker is a bottleneck; scale out
     """
     summary = metrics.get_summary(sensor_queue.qsize())
-    summary["config"] = {"infer_mode": INFER_MODE, "workers": NUM_WORKERS}
+    summary["config"] = {"buffer": BUFFER, "infer_mode": INFER_MODE, "workers": NUM_WORKERS,
+                         "stride_s": STRIDE_S, "lateness_s": LATENESS_S, "model_version": MODEL_VERSION}
+    if BUFFER == "event_time":
+        summary["totals"]["discarded_samples"] = sum(b.discarded for b in buffers.values())
+        summary["totals"]["clock_changes"] = sum(b.epoch for b in buffers.values())
     return summary
 
 # ------------------------------------------------------------------
@@ -153,7 +198,10 @@ def infer_if_ready(user_id: int, buf: SlidingWindow, enqueued_at: float):
     if window is None:
         metrics.record_dropped(buf.last_gap)
         return
+    predict(user_id, window, buf._data[-1][0], 0, enqueued_at)
 
+
+def predict(user_id: int, window, window_end: float, epoch: int, enqueued_at: float):
     features = extract_features(window)
 
     t0 = time.perf_counter()
@@ -161,6 +209,7 @@ def infer_if_ready(user_id: int, buf: SlidingWindow, enqueued_at: float):
     latency_ms = (time.perf_counter() - t0) * 1000
 
     metrics.record_latency(latency_ms)
+    store.add(user_id, window_end, epoch, label, confidence, time.time())
     # NOTE: server-side only. For batched requests it excludes the time the phone
     # spent collecting the batch (up to batch_size / 50 s).
     metrics.record_e2e_latency((time.perf_counter() - enqueued_at) * 1000)
@@ -202,7 +251,10 @@ async def worker(worker_id: int):
             buf = buffers[user_id]
             if DEBUG_GAPS:
                 debug_continuity(user_id, tss)
-            if len(tss) == 1 or INFER_MODE == "per_sample":
+            if BUFFER == "event_time":
+                for w in buf.add(tss, samples):
+                    predict(user_id, w.data, w.end, w.epoch, enqueued_at)
+            elif len(tss) == 1 or INFER_MODE == "per_sample":
                 for ts, sample in zip(tss, samples):
                     buf.append(ts, sample)
                     infer_if_ready(user_id, buf, enqueued_at)
