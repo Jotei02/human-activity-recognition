@@ -42,6 +42,18 @@ class EventTimeWindow:
         self._x = np.empty((0, self.n_channels), dtype=np.float32)
         self._done: set = set()          # grid indices already produced
 
+    def state(self) -> dict:
+        """Everything needed to carry on elsewhere with identical results (settings not included)."""
+        return {"epoch": self.epoch, "discarded": self.discarded, "t": self._t, "x": self._x,
+                "done": np.array(sorted(self._done), dtype=np.int64), "aside": list(self._aside)}
+
+    def restore(self, state: dict):
+        self.epoch, self.discarded = int(state["epoch"]), int(state["discarded"])
+        self._t, self._x = np.array(state["t"], np.float64), np.array(state["x"], np.float32).reshape(-1, self.n_channels)
+        self._done = set(state["done"].tolist())
+        self._aside = [(np.array(t, np.float64), np.array(x, np.float32)) for t, x in state["aside"]]
+        return self
+
     def add(self, timestamps, samples) -> List[Window]:
         """Add one delivery (any order, any size) and return the windows it completes."""
         t = np.asarray(timestamps, dtype=np.float64).reshape(-1)

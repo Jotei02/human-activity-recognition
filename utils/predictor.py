@@ -1,8 +1,11 @@
 import json
+import os
 from pathlib import Path
 
 import numpy as np
-import onnxruntime as ort
+
+os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")      # before the import: this handles people's motion data
+import onnxruntime as ort                                # noqa: E402
 
 from utils.features import extract_features
 from utils.rich_features import rich

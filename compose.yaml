@@ -1,0 +1,78 @@
+# The pipeline: gateway -> Redpanda -> workers -> Postgres, with dashboards.
+#
+#   docker compose up --build        API http://localhost:8000/docs   dashboards http://localhost:3000
+#   docker compose up --scale worker=4
+#
+# For a laptop, not production: one broker and one database on one disk, no TLS, no login, ports on localhost only.
+name: har
+
+x-app: &app
+  build: {context: ., dockerfile: pipeline/Dockerfile}
+  image: har-pipeline
+  init: true                       # passes signals on, and lets a killed process end the container
+  restart: unless-stopped
+  environment: &env
+    BROKERS: redpanda:9092
+    DATABASE_URL: postgresql://har:${POSTGRES_PASSWORD:-har}@postgres:5432/har
+    SNAPSHOT_S: ${SNAPSHOT_S:-15}
+    SESSION_TIMEOUT_MS: ${SESSION_TIMEOUT_MS:-6000}
+  depends_on:
+    redpanda: {condition: service_healthy}
+    postgres: {condition: service_healthy}
+
+services:
+  gateway:
+    <<: *app
+    command: [uvicorn, pipeline.gateway:app, --host, 0.0.0.0, --port, "8000", --timeout-graceful-shutdown, "5"]
+    ports: ["127.0.0.1:8000:8000"]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request as u; u.urlopen('http://localhost:8000/healthz', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  worker:
+    <<: *app
+    command: [python, -m, pipeline.worker]
+    stop_grace_period: 20s         # time to save and hand over
+    deploy: {replicas: 2}
+
+  redpanda:
+    image: redpandadata/redpanda:v26.3.2
+    command:
+      - redpanda start --smp 1 --memory 1G --reserve-memory 0M --overprovisioned --node-id 0 --check=false
+      - --kafka-addr internal://0.0.0.0:9092 --advertise-kafka-addr internal://redpanda:9092
+      # This image confirms messages before they are on disk unless told not to, and a crash then loses them.
+      - --set redpanda.write_caching_default=false
+      - --set redpanda.enable_metrics_reporter=false
+    volumes: [log:/var/lib/redpanda/data]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD-SHELL, "rpk cluster health | grep -E 'Healthy:.+true'"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  postgres:
+    image: postgres:18.7-alpine
+    environment: {POSTGRES_USER: har, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-har}", POSTGRES_DB: har}
+    volumes: [db:/var/lib/postgresql]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, pg_isready, -U, har]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    volumes: ["./pipeline/prometheus.yaml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    environment: {GF_AUTH_ANONYMOUS_ENABLED: "true", GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer, GF_ANALYTICS_REPORTING_ENABLED: "false", GF_ANALYTICS_CHECK_FOR_UPDATES: "false", GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false", GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/har.json}
+    volumes: ["./pipeline/grafana/provisioning:/etc/grafana/provisioning:ro", "./pipeline/grafana/dashboards:/var/lib/grafana/dashboards:ro"]
+    ports: ["127.0.0.1:3000:3000"]
+
+volumes: {log: {}, db: {}}

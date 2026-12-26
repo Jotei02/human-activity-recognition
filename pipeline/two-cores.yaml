@@ -1,0 +1,9 @@
+# Keeps everything on two CPU cores, for repeatable measurements on a laptop:
+#   docker compose -f compose.yaml -f pipeline/two-cores.yaml up --build
+services:
+  gateway: {cpuset: "0,1"}
+  worker: {cpuset: "0,1"}
+  redpanda: {cpuset: "0,1"}
+  postgres: {cpuset: "0,1"}
+  prometheus: {cpuset: "0,1"}
+  grafana: {cpuset: "0,1"}

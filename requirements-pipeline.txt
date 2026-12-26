@@ -1,0 +1,5 @@
+# The pipeline (pipeline/, compose.yaml). Same base as the single server, plus the log, the database and metrics.
+-r requirements-serve.txt
+confluent-kafka
+psycopg[binary,pool]
+prometheus-client

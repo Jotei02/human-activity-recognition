@@ -16,6 +16,7 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 | 9 | [Window size](#9-window-size) | Decided |
 | 10 | [Phones only, no watches](#10-phones-only-no-watches) | Decided |
 | 11 | [Ship the new model, and say when it is unsure](#11-ship-the-new-model-and-say-when-it-is-unsure) | Decided |
+| 12 | [A pipeline that survives crashes](#12-a-pipeline-that-survives-crashes) | Decided |
 
 ## 1. Load generator uses the sensor's schedule
 *2026-12-26*
@@ -153,6 +154,29 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 - **Evidence:** [scores](../model/hhar/model.json), [UCI](results/new_model_on_uci.json), [live check](results/live_check.json),
   [load](results/model_capacity.json)
 
+## 12. A pipeline that survives crashes
+*2026-12-26. Replaces the in-memory storage of entry 4 in the pipeline. The single server keeps it.*
+- **Problem:** the single server holds everything in memory. Killed mid-run, it loses its history and about three seconds of
+  windows per phone, and it can only use one process.
+- **Decision:** four parts. A gateway accepts data only once the log (Redpanda, which speaks Kafka's protocol) has stored it.
+  Workers read the log, one device always in the same partition, keep the windows and predict. Postgres stores the results.
+- **How a crash loses nothing:** every 15 s a worker saves its windows *together with* its position in the log, in one
+  Postgres transaction. The next worker loads that and reads on from the same position. It makes the same windows again,
+  and the primary key (device, clock epoch, window end) drops the ones already stored.
+- **Options rejected:**
+  - *Rewinding the log by a minute after a crash, with no snapshots.* Simpler, but which windows come out, and which clock
+    epoch they belong to, depends on where reading starts, so repeats would not match what is stored.
+  - *A separate topic for predictions, then a writer into Postgres.* One more part to run, and nothing else reads
+    predictions yet. Worth adding when something does.
+  - *Flink.* It provides this state handling ready-made. The state here is one small window per phone, so about 200 lines
+    of Python do it. With joins, several stages or state too big for memory, Flink is the better choice.
+  - *An idempotent producer.* It stopped for good after the broker lost data (see mistakes). Repeats are harmless here anyway.
+- **Cost:** for 200 phones, 0.51–0.53 of a core against 0.31–0.34 for the single server, and predictions stored within 66 ms
+  instead of 6 ms (99% of them). Four parts to run instead of one, and a killed worker's phones wait up to 6.4 s.
+- **Limits:** one broker and one database on one disk, so losing the disk loses the data. The tests kill processes; they do not
+  cut the power. No login and no encryption, so it listens on localhost only. The dashboards were checked, but no alerts are set.
+- **Evidence:** [crash tests and cost](results/pipeline.md)
+
 ## Mistakes worth remembering
 - **The replay stream repeated itself (2026-12-26).** An old `train_stream.npy` on the development machine joined UCI
   windows without removing their 50% overlap, so every 1.28 s overlap was sent twice. `scripts/prepare_data.py` was already right, and the file was
@@ -160,6 +184,19 @@ rewritten when it turns out wrong: a later one replaces it and says so.
   they were not rerun.
 - **ONNX Runtime ignored the CPU limit (2026-12-26).** Its threads did not respect pinning, which can distort per-core measurements. It is now
   set to one thread in the service.
+- **The broker confirmed data it had not saved (2026-12-26).** Redpanda's Docker image turns `write_caching_default` on, so
+  "stored" can mean "in memory". The first test that killed the broker lost confirmed samples. It is now off, and the
+  services refuse to start if the topic has it on.
+- **The gateway looked healthy while refusing everything (2026-12-26).** After that loss its producer failed permanently, but
+  `/healthz` still said ok. The producer no longer has that failure, and the health check now asks the broker and the database.
+- **"Forget idle phones" used the wrong clock (2026-12-26).** It compared with the time now, so a worker catching up on old data
+  would have forgotten phones that were still sending. It now uses the times in the log.
+- **Three tools reported usage by default (2026-12-26).** ONNX Runtime, Redpanda and Grafana send statistics to their makers unless
+  told not to. All three are switched off here.
+- **The laptop's clock jumps (2026-12-26).** Its Linux clock runs 3.4% slow (24.3 s against 25.1 s on Windows), so the system moves
+  it forward about 1.1 s every 32 s. The first crash and cost measurements used that clock, so their pauses and delays could be up
+  to a second out. They were thrown away and repeated on a clock that never jumps (`pipeline/clock.py`). What was lost or wrong
+  was not affected. The other timings in this project already used the steady clock, and are about 3.4% too short.
 
 ## Adding an entry
 Add it in the same commit as the change: the problem, the options tried, the decision, what it cost, its limits, and a link

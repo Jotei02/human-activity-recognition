@@ -1,10 +1,50 @@
 # Real-time Human Activity Recognition service
 
-Tells what a person is doing (walking, going up or down stairs, sitting, standing, cycling) from their phone's motion sensors, live, for many phones at once. Built with FastAPI and ONNX Runtime.
+Tells what a person is doing (walking, going up or down stairs, sitting, standing, cycling) from their phone's motion sensors, live, for many phones at once. Built with FastAPI, ONNX Runtime, Redpanda (Kafka), Postgres and Grafana.
 
 The first version scored 0.80 on its own lab test data and 0.12 on recordings from other phones. This version was built around the reasons for that: phones worn at another angle, late data, wrong clocks. Every change is in the [decision log](docs/decisions.md).
 
+## Two designs, same model
+
+It is built twice, to measure what a crash-proof system costs compared with a simple one:
+
+| | Single server | Pipeline |
+|---|---:|---:|
+| Predictions lost when it crashes (of 2,280) | 840–1,440 | **0** |
+| Longest pause a phone sees after a crash | 3.0 s | 2.5–7.2 s, by which part crashed |
+| Processor use for 200 phones | **0.31–0.34 core** | 0.51–0.53 core |
+| Data sent → prediction stored (99% within) | **4–6 ms** | 65–66 ms |
+| Parts to run | **1** | 4, plus dashboards |
+
+**Choose the single server** when a restart may forget recent history. **Choose the pipeline** when nothing may be lost: it costs about 60% more processor time and three more parts. It does not recover faster. [How this was measured](docs/results/pipeline.md).
+
+## Try it
+
+```bash
+docker compose up --build --wait        # needs about 2 GB of memory
+
+pip install -r requirements-serve.txt aiohttp
+python -m pipeline.kill_test --design b --compose --synthetic --settle 10      # kill a worker, then count what was lost
+```
+
+API: http://localhost:8000/docs. Dashboards: http://localhost:3000. Stop it with `docker compose down` (add `-v` to delete the data too).
+
 ## Architecture
+
+**The pipeline.** A crash loses nothing because a worker saves its windows together with its position in the log, and repeats are dropped by the table's primary key.
+
+```mermaid
+flowchart LR
+    P[Phones] -->|"about 1 s of samples;<br/>sent again if not confirmed"| G[Gateway]
+    G -->|one device,<br/>always one partition| L[(Redpanda<br/>log)]
+    L --> W1[Worker]
+    L --> W2[Worker]
+    W1 & W2 -->|"predictions, and every 15 s<br/>windows + log position"| D[(Postgres)]
+    D --> G2["Gateway: latest,<br/>history, live stream"]
+    G & W1 & W2 -.-> M[Prometheus<br/>and Grafana]
+```
+
+**The single server:**
 
 ```mermaid
 flowchart LR
@@ -135,7 +175,7 @@ Every change since v1, with its evidence and cost, is in the [decision log](docs
 
 **Batched ingestion.** A phone can send about a second of samples in one request (`/ingest_batch`) instead of 50 separate ones. `SlidingWindow.append_many` merges a batch with one sort and one trim, and the default mode makes one prediction per batch. Equivalence with repeated `append` (out-of-order and duplicate timestamps included) is covered in `tests/test_buffer.py`. In the load tests this sustained 40,000 samples/s (800 users) versus about 1,900 samples/s for single-sample mode, at the cost of up to a second of added staleness per prediction and 50x fewer predictions. Fewer requests and fewer predictions contribute about equally to the gain ([measurement](docs/results/README.md)). `INFER_MODE=per_sample` on the server runs one prediction per sample in a batch, for that comparison.
 
-**Single process, in-memory state.** Per-user buffers live in process memory, so the service runs as one uvicorn process, and the four workers are coroutines on one event loop, not parallel threads. Under saturation one worker ends up draining the queue while the others idle, which is why the load-test table reports summed busy time rather than a per-worker average. Scaling out would need sticky routing by `user_id` or an external store such as Redis. This is a known limitation, not an oversight.
+**Two ways to keep state.** The single server keeps each phone's window in its own memory, so it runs as one process, and its four workers are coroutines on one event loop, not parallel threads. (That is why the load-test table reports summed busy time.) The pipeline moves that state into snapshots tied to a position in the log, so workers can crash, restart and share the phones between them ([decision log](docs/decisions.md), entry 12).
 
 **Warm-up and a monotonic clock.** The service runs a few dummy predictions at startup, because the first ONNX Runtime calls are several times slower than steady state and would otherwise land in the p99 of short runs. All durations in the metrics use a monotonic clock: with the wall clock, a system clock adjustment produced a negative worker-busy value during testing (covered by `tests/test_metrics.py`).
 
@@ -149,7 +189,7 @@ Every change since v1, with its evidence and cost, is in the [decision log](docs
 bash scripts/run_all.sh                    # add --with-loadtest to also run the ~12 min load sweep
 ```
 
-It creates `.venv`, installs `requirements.txt`, runs the tests, builds `data/processed/` if it is missing, trains both models, evaluates, benchmarks, makes the EDA plots, and fills the README tables. It pins `scikit-learn` in `requirements-serve.txt` to the version it trained with, so the Docker image can load the scaler. `--dry-run` prints the commands without running them. Note that `--with-loadtest` replaces the load table in this README, so update the Findings text to match.
+It creates `.venv`, installs `requirements.txt`, runs the tests, builds `data/processed/` if it is missing, trains both models, evaluates, benchmarks, makes the EDA plots, and fills the README tables. `--dry-run` prints the commands without running them. Note that `--with-loadtest` replaces the load table in this README, so update the Findings text to match.
 
 **Or step by step:**
 
@@ -183,7 +223,7 @@ A single manual run against an already-running server is also possible: `python 
 
 Server settings (environment variables): `MODEL` (`hhar`, or `uci_v1` for the first version's), `BUFFER` (`event_time` or `server_clock`), `STRIDE_S` (seconds between predictions, default 1), `LATENESS_S` (how late data may arrive, default 60), `NUM_WORKERS` (default 4), `METRICS_WINDOW` (latency samples kept for percentiles, default 500), `INFER_MODE` (`per_batch` or `per_sample`, for `server_clock` only), `DEBUG_GAPS=1` (print where a user's timestamp stream has a hole).
 
-### Docker
+### Docker, single server
 
 ```bash
 docker build -t har-service .
@@ -198,6 +238,7 @@ The image contains only the serving code and `model/hhar/`.
 
 ```
 inference/api/     FastAPI app, queue, workers
+pipeline/          gateway, workers, storage, crash test and cost comparison; started by compose.yaml
 utils/             windows, features, models, recent predictions, metrics
 training/          model comparison, window sizes, and the model that ships (final.py)
 replay/            real HHAR recordings, device faults, and a check of the live service
@@ -221,7 +262,8 @@ FUTURE_WORK.md     prioritised improvements
 
 ## Known issues and future work
 
-- **State is lost on restart.** Buffers and predictions live in the server's memory.
+- **The single server loses its state on restart.** The pipeline does not.
+- **The pipeline is set up for a laptop.** One broker and one database on one disk, no login, no encryption, no alerts.
 - **Scaling and polish.** See [FUTURE_WORK.md](FUTURE_WORK.md) for the full prioritised list.
 
 ## Limitations
@@ -229,7 +271,9 @@ FUTURE_WORK.md     prioritised improvements
 - **Only waist-worn phones have been tested.** Turning the phone was simulated by rotating recordings. A pocket or a hand also changes the movement itself, and that is untested.
 - HHAR has nine people and phones released in 2012. It has no "lying down", so the model cannot answer that.
 - Smartwatches are not supported: models trained on phones do badly on them.
-- Predictions are kept in memory only: the last 600 per device.
+- The crash tests kill processes; they do not cut the power or lose a disk.
+- The single server keeps only the last 600 predictions per device, in memory.
 - Load-test numbers come from one machine with client and server co-located, and from synthetic replay of recorded data with ideal 50 Hz timing. Real phones add jitter, bursts and dropped packets, which this does not model.
+- The test machine's clock ran 3.4% slow when checked on 2026-12-26, so timings here may be about that much too short.
 - Latency percentiles come from a rolling in-memory window, not a time-series store. In batched mode there are far fewer predictions per run, so each percentile rests on fewer samples.
 - End-to-end latency is server-side. For batched requests it excludes up to a second the phone spent collecting the batch.

@@ -17,14 +17,14 @@ Prioritised by how much each item improves the project for the effort. Items mar
 6. **Fix the O(n) work per sample in `SlidingWindow`.** `append` rebuilds the list of timestamps on every insert and trim. Keep a separate sorted key list, or use a preallocated numpy ring buffer with a timestamp array.
 7. **Configurable prediction stride.** Predict every N samples (for example 50% window overlap) instead of after every sample. This is where most of the batched-mode gain comes from, so make it explicit and measure accuracy against latency.
 8. **Move CPU work off the event loop.** Try `run_in_executor` or a process pool for feature extraction and inference, and compare.
-9. **Scale out.** Several uvicorn processes with sticky routing by `user_id`, or per-user buffers in Redis. Re-run the sweep and report scaling efficiency.
-10. **Backpressure and limits.** Bounded queue returning 429 or 503 when full, evicting buffers of idle users (the `buffers` dict currently grows with every user ID), and rejecting NaN or out-of-range sensor values.
+9. ~~**Scale out.**~~ Built 2026-12-26 as the [pipeline](docs/results/pipeline.md): workers share the devices through the log. How throughput grows with more workers is not measured.
+10. **Backpressure and limits.** Done in the pipeline (503 when the broker falls behind, idle phones forgotten, NaN refused). The single server's queue is still unbounded.
 
 ## 3. Product completeness
 
-11. ~~**Return predictions.**~~ Done 2026-12-26: `/devices/{id}/latest` and `/history`. A live stream is still open.
-12. **Health and versioning.** `/healthz`, plus the model version and git commit in `/metrics`.
-13. **Observability.** Export Prometheus metrics, add structured JSON logs, and optionally a small Grafana dashboard. A screenshot under load makes a strong README image.
+11. ~~**Return predictions.**~~ Done 2026-12-26: `/devices/{id}/latest` and `/history`. The pipeline also has a live stream (WebSocket).
+12. ~~**Health and versioning.**~~ Done 2026-12-26: `/healthz`, and each answer names its model version.
+13. **Observability.** Prometheus and Grafana are in the pipeline. Open: alerts, structured logs, and a screenshot for the README.
 14. **Small demo.** A page or script that streams a recorded session and shows the predicted activity changing live. A short GIF in the README is worth more than another table.
 
 ## 4. Modelling
@@ -37,9 +37,9 @@ Prioritised by how much each item improves the project for the effort. Items mar
 
 ## 5. Engineering hygiene
 
-20. **CI:** GitHub Actions running lint, `tests/`, and `docker build` on every push.
+20. **CI:** tests, both Docker builds and a crash test are set up in GitHub Actions, but have not run there yet. Linting is open.
 21. **Reproducibility:** a `Makefile` (`make data`, `make train`, `make bench`, `make loadtest`), pinned dependency versions or a lockfile, and a script that downloads the UCI dataset.
-22. **Docker:** non-root user, `HEALTHCHECK`, pinned base image, a compose file that runs the service and the load test together, and publishing the image to GHCR.
+22. **Docker:** the pipeline has a compose file, health checks and a non-root user. Open: the same for the single server's image, images pinned by digest, and publishing them.
 23. **Results archive:** commit the result JSON files and plots under `docs/results/` with the date and machine spec, so every number in the README is checkable.
 24. **Type hints and `ruff`/`black`** across the modules, and a `LICENSE`.
 
