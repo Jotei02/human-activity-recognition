@@ -229,7 +229,7 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 - **Evidence:** [comparison](results/none_of_these.json); repeat with `python -m kaggle_runs.launch none`
 
 ## 15. Ask a server when the phone is unsure (design D)
-*2026-12-26. Open: waits for the UCI test.*
+*2026-12-26. Provisional: both tests passed, not built yet.*
 - **Problem:** the phone's least certain 20% of answers are right only 58% of the time. Would a server do better on those?
 - **Rule, fixed before the run:** sending at most 20% of answers, macro-F1 must rise by at least 0.02 with an interval above zero; it must not get
   worse when every window is turned to a random angle; and it must beat a rival that needs no server, the phone looking back over 10.24 s.
@@ -247,7 +247,12 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 - **Cost:** the raw data for those answers is about 35% of everything recorded, because each answer needs 4.56 s.
 - **The server may not be needed for this:** the extra models look small enough to run on the phone. Not measured yet.
 - **Next test, rule also fixed in advance:** the same six on UCI HAR. If asking the server lowers macro-F1 there, design D is not built.
-- **Evidence:** [comparison](results/phone_and_server.json); code in `training/phone_and_server.py`, `server_models.py`, `server_on_uci.py`
+- **UCI result: passed.** Asking about the 21% of windows the phone was unsure of raised macro-F1 from 0.808 to 0.835 (+0.027 [0.011, 0.041], better
+  for 25 of 30 people). On those windows the server was right 66% of the time, the phone 54%.
+- **Only for unsure windows.** Answering everything with the six gave 0.749 on UCI, worse than the phone alone. Models that rely on the phone's angle
+  do badly there (the CNN alone: 0.18).
+- **Size:** the five extra model files are 0.8 MB together. The phone could hold them, so building a server for this still has to be justified.
+- **Evidence:** [comparison](results/phone_and_server.json), [UCI](results/phone_and_server_uci.json); code in `training/phone_and_server.py`, `server_models.py`, `server_on_uci.py`
 
 ## Mistakes worth remembering
 - **The replay stream repeated itself (2026-12-26).** An old `train_stream.npy` on the development machine joined UCI
