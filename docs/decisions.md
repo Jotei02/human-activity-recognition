@@ -50,7 +50,7 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 - **Problem:** predictions were counted but never returned.
 - **Decision:** `/devices/{id}/latest` and `/history`. `activity` is the majority of the last three answers, so one odd
   window does not change what the user sees. Every prediction carries its model version.
-- **Cost:** smoothing delays a real change. Entry 9 measures the lag of the window alone; smoothing adds about a second.
+- **Cost:** smoothing delays a real change. Entry 9 measures the lag of the window alone; smoothing adds about half a second.
 - **Known limit:** kept in memory and lost on restart. The pipeline design will add storage.
 
 ## 5. Test on real phones, not only UCI
@@ -116,14 +116,14 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 | 1.28 s | 0.750 | 1.5 s |
 | 2.56 s | 0.782 | 2.5 s |
 | 2.56 s, majority of the last three (the service today) | 0.802 | not measured |
-| **2.56 s, average of the last three** | **0.809** | 3.5 s |
+| **2.56 s, average of the last three** | **0.809** | 3 s |
 | 5.12 s | 0.822 | 5 s |
-| 10.24 s | 0.843 | about 10 s |
+| 10.24 s | 0.843 | 9.5 s |
 
 - **Decision:** keep 2.56 s, and average the probabilities of the last three answers instead of taking a majority vote.
   Averaging is a small gain over voting (+0.007 [+0.004, +0.010]).
 - **Why not longer:** 5.12 s is not reliably better than averaging (+0.013 [-0.008, +0.032]) and notices a change about
-  1.5 s later. 10.24 s is the most accurate, but far too slow for a live display. It would suit a daily summary.
+  2 s later. 10.24 s is the most accurate, but far too slow for a live display. It would suit a daily summary.
 - **Limits:** the changes are made by joining two recordings from the same person and phone, so there is no natural transition. The
   averaged option was added when the results were in.
 - **Evidence:** [all sizes and models](results/window_sizes.md)
