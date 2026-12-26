@@ -1,0 +1,95 @@
+{
+ "windows": 9789,
+ "same_label": 9781,
+ "same_label_share": 0.99918,
+ "largest_difference": 0.056,
+ "share_differing_by_over_0.01": 0.00235,
+ "download_bytes_gzip": {
+  "ort.wasm.min.mjs": 17161,
+  "ort-wasm-simd-threaded.mjs": 9159,
+  "ort-wasm-simd-threaded.wasm": 3792479,
+  "cnn.onnx": 91799,
+  "cnn_rot.onnx": 91955,
+  "cnn_gru.onnx": 70618,
+  "cnn_upright.onnx": 90238,
+  "xgb_rich.onnx": 69843,
+  "total": 4233252
+ },
+ "laptop_ms_per_window": {
+  "phone_model": {
+   "first": 8.88,
+   "p50": 0.38,
+   "p99": 1.15
+  },
+  "all_five": {
+   "first": 29.03,
+   "p50": 1.27,
+   "p99": 3.31
+  },
+  "cnn": {
+   "first": 10.27,
+   "p50": 0.13,
+   "p99": 0.48
+  },
+  "cnn_rot": {
+   "first": 9.77,
+   "p50": 0.1,
+   "p99": 0.43
+  },
+  "cnn_gru": {
+   "first": 1.9,
+   "p50": 0.09,
+   "p99": 0.48
+  },
+  "cnn_upright": {
+   "first": 0.66,
+   "p50": 0.13,
+   "p99": 0.48
+  },
+  "xgb_rich": {
+   "first": 6.31,
+   "p50": 0.78,
+   "p99": 1.94
+  }
+ },
+ "start_ms": 255,
+ "score_browser": {
+  "answers": 9789,
+  "phone_alone": [
+   0.818,
+   0.777,
+   0.856
+  ],
+  "with_second_opinion": [
+   0.851,
+   0.806,
+   0.894
+  ],
+  "gain": [
+   0.033,
+   0.017,
+   0.049
+  ],
+  "people_better": 24,
+  "people_worse": 6,
+  "share_unsure": 0.25,
+  "share_of_unsure_answered": 1.0,
+  "right_on_unsure": {
+   "phone": 0.588,
+   "final": 0.709
+  },
+  "sure_after": {
+   "share": 0.769,
+   "right": 0.917
+  },
+  "sure_before": {
+   "share": 0.75,
+   "right": 0.915
+  }
+ },
+ "score_gateway_gain": [
+  0.033,
+  0.017,
+  0.049
+ ]
+}

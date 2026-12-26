@@ -6,9 +6,17 @@ The first version scored 0.80 on its own lab test data and 0.12 on recordings fr
 
 **[Try it on your phone](https://jotei02-activity-on-your-phone.static.hf.space)**: the model runs in the browser and nothing is sent. On a computer, play the recording.
 
-## Three designs, same model
+## Four designs, same phone model
 
-The server side is built twice, to measure what a crash-proof system costs compared with a simple one:
+| | Single server | Pipeline | Phone | Phone + second opinion |
+|---|---:|---:|---:|---:|
+| Macro-F1 on 30 new people | 0.82 | 0.82 | 0.82 | **0.85** |
+| Sent per hour of use | 11 MB | 11 MB | **10 KB** | 10 KB, or 1.5 MB with a server |
+| When the server crashes | loses recent predictions | loses nothing | keeps answering | keeps answering |
+
+**My choice: run the model on the phone**, and use a server only when the raw data itself is needed. [Why, and what I would remove](docs/design.md).
+
+**The two servers.** The server side is built twice, to measure what a crash-proof system costs compared with a simple one:
 
 | | Single server | Pipeline |
 |---|---:|---:|
@@ -20,7 +28,9 @@ The server side is built twice, to measure what a crash-proof system costs compa
 
 **Choose the single server** when a restart may forget recent history. **Choose the pipeline** when nothing may be lost: it costs about 60% more processor time and three more parts. It does not recover faster. [How this was measured](docs/results/pipeline.md).
 
-**The third design runs the model on the phone**, in a web page. It sends about 10 KB an hour (only changes of activity) instead of 11 MB of sensor data, or nothing at all. It gave the server's label on all 2,445 windows tested. Choose it when motion data should stay on the phone. On a first real phone it recognised all five activities tried, with false "cycling" for a few seconds between them. [Details](docs/decisions.md#13-run-the-model-on-the-phone).
+**The phone** runs the model in a web page. It sends about 10 KB an hour (only changes of activity) instead of 11 MB of sensor data, or nothing at all. It gave the server's label on all 2,445 windows tested. Choose it when motion data should stay on the phone. On a first real phone it recognised all five activities tried, with false "cycling" for a few seconds between them. [Details](docs/decisions.md#13-run-the-model-on-the-phone).
+
+**The second opinion** comes from five more models, used only when the phone is unsure (a quarter of its answers). Macro-F1 rises by 0.033 [0.017, 0.049]. A server gives the same gain as running the five in the browser, but gets 1.5 MB of motion data an hour, so the browser is the better place. That is provisional: their speed on a real phone is only estimated, and the gain nearly vanishes when the phone is worn at another angle. [Details](docs/results/second_opinion.md).
 
 ## Try it
 
@@ -31,7 +41,7 @@ pip install -r requirements-serve.txt aiohttp
 python -m pipeline.kill_test --design b --compose --synthetic --settle 10      # kill a worker, then count what was lost
 ```
 
-Phone page: http://localhost:8000/phone/ (on a computer, press "Play a recording"; add `?send` to report activity changes). API: http://localhost:8000/docs. Dashboards: http://localhost:3000. Stop it with `docker compose down` (add `-v` to delete the data too).
+Phone page: http://localhost:8000/phone/ (on a computer, press "Play a recording"; add `?send` to report activity changes, `?ask` to get second opinions from the server). API: http://localhost:8000/docs. Dashboards: http://localhost:3000. Stop it with `docker compose down` (add `-v` to delete the data too).
 
 ## Architecture
 
@@ -248,6 +258,7 @@ utils/             windows, features, models, recent predictions, metrics
 training/          model comparison, window sizes, and the model that ships (final.py)
 replay/            real HHAR recordings, device faults, and a check of the live service
 kaggle_runs/       runs the training on Kaggle CPUs
+docs/design.md     the four designs compared, and which to choose
 docs/decisions.md  what was decided, why, and what it cost
 train_mlp.py       v1: MLP training + ONNX export
 train_xgboost.py   v1: XGBoost training + ONNX export

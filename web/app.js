@@ -1,11 +1,12 @@
-// The page: sensors or a recording in, activity on screen. Sends nothing, unless it is opened with ?send from the
-// pipeline's own gateway (http://.../phone/?send). Then it reports activity changes, never sensor data.
-import { Changes, Windows, current, fromEvent, loadModel } from "./har.js";
+// The page: sensors or a recording in, activity on screen. Sends nothing, unless it is opened from the pipeline's own
+// gateway with ?send (it reports activity changes, never sensor data) or ?ask (it sends the few seconds of sensor data it
+// is unsure about, and gets a second opinion). Both: http://.../phone/?send&ask
+import { Changes, SecondOpinion, Windows, current, fromEvent, loadModel, pack } from "./har.js";
 
 const $ = id => document.getElementById(id);
 const NAMES = { walk: "Walking", stairsup: "Stairs up", stairsdown: "Stairs down", sit: "Sitting", stand: "Standing", bike: "Cycling" };
 const iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-const SEND = new URLSearchParams(location.search).has("send");
+const SEND = new URLSearchParams(location.search).has("send"), ASK = new URLSearchParams(location.search).has("ask");
 const SPEED = 3;                                     // the recording plays this much faster than real time
 let model, run = null;
 
@@ -41,16 +42,33 @@ const outbox = {
     } catch { /* offline: tried again below */ }
     this.busy = false;
     const waiting = this.read().length;
-    $("sent").textContent = `${this.bytes} bytes${waiting ? `, ${waiting} waiting` : ""}`;
+    showSent(waiting);
     if (ok && waiting) this.flush();
   },
 };
+
+// ---------- asking (only with ?ask) ----------
+
+let askedBytes = 0;
+async function ask(windows) {
+  const body = pack(windows);
+  askedBytes += body.byteLength;
+  showSent(outbox.read().length);
+  const r = await fetch("../second_opinion", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body, signal: AbortSignal.timeout(3000) });
+  if (!r.ok) throw new Error(r.status);
+  return (await r.json()).probs;
+}
+
+function showSent(waiting) {
+  $("sent").textContent = `${outbox.bytes + askedBytes} bytes${waiting ? `, ${waiting} waiting` : ""}`;
+}
 
 // ---------- one run ----------
 
 class Run {
   constructor(truth) {
     this.windows = new Windows(); this.changes = new Changes(); this.rows = []; this.shown = []; this.times = [];
+    this.opinion = ASK ? new SecondOpinion(model.meta, ask) : null;
     this.truth = truth; this.count = 0; this.first = null; this.last = null;
   }
   sample(t, x) {
@@ -58,13 +76,19 @@ class Run {
     if (this.times.length > 200) this.times.shift();
     for (const w of this.windows.add(t, x)) {
       const t0 = performance.now(), probs = model.predict(w.data), ms = performance.now() - t0;
-      this.rows.push({ end: w.end, probs });
+      this.rows.push({ end: w.end, probs, data: w.data });
       if (this.rows.length > 5) this.rows.shift();
-      const now = current(this.rows, model.meta);
-      this.shown.push({ end: w.end, ...now });
+      const now = current(this.rows, model.meta), entry = { end: w.end, ...now };
+      this.shown.push(entry);
       this.shown = this.shown.filter(s => s.end > w.end - 60);
-      if (!this.truth) outbox.add(this.changes.add(now));            // a recording is not the visitor's activity
       show(this, now, ms);
+      const final = (answer, improved) => {
+        if (!this.truth) outbox.add(this.changes.add(answer));       // a recording is not the visitor's activity
+        if (!improved) return;
+        Object.assign(entry, answer);
+        if (run === this) show(this, entry, ms);
+      };
+      if (this.opinion) this.opinion.add(this.rows, now, final); else final(now, false);
     }
   }
 }
@@ -112,6 +136,7 @@ function begin(truth, message, stop) {
 function finish(message = "") {
   if (!run) return;
   run.stop();
+  run.opinion?.close();
   outbox.add(run.changes.stop());
   run = null;
   $("start").hidden = $("play").hidden = false; $("stop").hidden = true;
@@ -165,8 +190,11 @@ $("stop").onclick = () => finish("Stopped.");
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && run && !run.truth) finish("Stopped, because the page was hidden.");
 });
+if (ASK) {
+  $("privacy").textContent = "When it is unsure, the last few seconds of motion data are sent to this server for a second opinion. They are not stored."
+    + (SEND ? " Changes of activity are sent and stored." : "");
+} else if (SEND) $("privacy").textContent = "Only changes of activity are sent to this server, never sensor data.";
 if (SEND) {
-  $("privacy").textContent = "Only changes of activity are sent to this server, never sensor data.";
   addEventListener("online", () => outbox.flush());
   setInterval(() => outbox.flush(), 5000);
 }

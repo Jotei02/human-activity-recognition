@@ -11,6 +11,7 @@ COPY utils/ utils/
 COPY pipeline/ pipeline/
 COPY web/ web/
 COPY model/hhar/ model/hhar/
+COPY model/server/ model/server/
 
 RUN useradd --no-create-home har
 USER har

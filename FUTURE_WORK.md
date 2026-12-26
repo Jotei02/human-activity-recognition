@@ -37,6 +37,8 @@ Prioritised by how much each item improves the project for the effort. Items mar
 
 - **A "none of these" answer.** On a real phone, handling it showed as cycling, sometimes marked sure. Training on the time between activities was tried on 2026-12-26 and cost too much accuracy ([decision 14](docs/decisions.md#14-no-none-of-these-answer-for-now)). Open: recordings of phones being handled, or waiting a few seconds before showing a new activity.
 
+- **The five extra models on a real phone.** Time them, and check battery use, before putting them on the public page ([decision 15](docs/decisions.md#15-ask-for-a-second-opinion-when-the-phone-is-unsure-design-d)).
+
 ## 5. Engineering hygiene
 
 20. **CI:** tests, both Docker builds and a crash test are set up in GitHub Actions, but have not run there yet. Linting is open.

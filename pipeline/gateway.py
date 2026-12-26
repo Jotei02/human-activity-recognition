@@ -7,6 +7,7 @@ sending twice is harmless.
 import asyncio
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import List
@@ -14,7 +15,7 @@ from typing import List
 import numpy as np
 import psycopg
 from confluent_kafka import KafkaException, Producer
-from fastapi import FastAPI, HTTPException, Query, Response, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from psycopg_pool import AsyncConnectionPool
@@ -22,8 +23,9 @@ from pydantic import BaseModel, Field
 
 from pipeline import config, storage
 from pipeline.kafka import create_topic
-from pipeline.messages import encode
+from pipeline.messages import WINDOW_BYTES, encode, unpack
 from utils.predictor import ActivityModel
+from utils.server_model import ServerModel
 from utils.store import current, row
 
 MAX_BATCH = 500
@@ -32,7 +34,14 @@ REFUSED = Counter("har_gateway_refused_total", "Batches not stored; the phone mu
 CHANGES = Counter("har_gateway_activity_changes_total", "Activity changes stored, from phones that run the model themselves")
 STORE_TIME = Histogram("har_gateway_store_seconds", "Time until the broker confirmed a batch",
                        buckets=(.002, .005, .01, .02, .05, .1, .2, .5, 1, 2, 5))
-model = ActivityModel()
+ASKED = Counter("har_gateway_second_opinions_total", "Windows a phone was unsure of and got a second opinion on")
+ASK_REFUSED = Counter("har_gateway_second_opinions_refused_total", "Requests for a second opinion refused because too many were waiting")
+ASK_TIME = Histogram("har_gateway_second_opinion_seconds", "Time to give a second opinion, waiting included",
+                     buckets=(.002, .005, .01, .02, .05, .1, .2, .5, 1))
+MAX_ASK_WINDOWS, MAX_ASKING = 3, 50
+model, others = ActivityModel(), ServerModel()
+asking = 0
+one_at_a_time = ThreadPoolExecutor(1, "second-opinion")      # off the event loop, and never more than one core
 
 
 class Log:
@@ -184,6 +193,32 @@ async def add_changes(body: ActivityChanges):
         raise HTTPException(503, "not stored, send again")
     CHANGES.inc(new)
     return {"status": "stored", "new": new}
+
+
+@app.post("/second_opinion")
+async def second_opinion(request: Request):
+    """Design D. Body: 1 to 3 windows the phone is unsure of, as 16-bit numbers (pipeline/messages.py). Returns the average of five
+    models per window. Takes no device id and stores nothing. A phone does not wait long, so a full queue is refused, not joined."""
+    global asking
+    body = b""
+    async for part in request.stream():
+        body += part
+        if len(body) > MAX_ASK_WINDOWS * WINDOW_BYTES:
+            break
+    if not body or len(body) % WINDOW_BYTES or len(body) > MAX_ASK_WINDOWS * WINDOW_BYTES:
+        raise HTTPException(422, f"need 1..{MAX_ASK_WINDOWS} windows of {WINDOW_BYTES} bytes")
+    if asking >= MAX_ASKING:
+        ASK_REFUSED.inc()
+        raise HTTPException(503, "busy")
+    t0 = time.perf_counter()
+    asking += 1
+    try:
+        probs = await asyncio.get_running_loop().run_in_executor(one_at_a_time, others.average, unpack(body))
+    finally:
+        asking -= 1
+    ASK_TIME.observe(time.perf_counter() - t0)
+    ASKED.inc(len(probs))
+    return {"probs": np.round(probs, 4).tolist()}
 
 
 @app.get("/devices/{user_id}/activity_changes")

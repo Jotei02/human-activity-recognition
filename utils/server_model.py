@@ -27,6 +27,10 @@ class ServerModel:
                 out[n] = s.run(["p"], {"x": INPUT[n](x).astype(np.float32)})[0]
         return out
 
+    def average(self, windows):
+        """The five averaged. The phone adds its own answer as the sixth."""
+        return np.mean(list(self.each(windows).values()), axis=0)
+
     def probabilities(self, windows, phone):
         """The average of these five and the phone's own answer."""
         return np.mean([phone, *self.each(windows).values()], axis=0)

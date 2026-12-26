@@ -73,7 +73,7 @@ function percentile(sorted, p) {
 
 // Six signals that do not depend on the phone's angle: size of each sensor's vector, and its movement along and
 // across gravity (the window's mean acceleration).
-function signals(w) {
+export function signals(w) {
   const s = Array.from({ length: 6 }, () => new Float32Array(N)), down = [0, 0, 0];
   for (let n = 0; n < N; n++) for (let c = 0; c < 3; c++) down[c] += w[n * 6 + c] / N;
   const len = Math.max(Math.hypot(...down), 1e-6);
@@ -114,10 +114,12 @@ function describe(s) {
 }
 
 // Float32Array(128 * 6) -> Float32Array(159)
-export function features(w) {
-  const parts = signals(w).map(describe), out = [];
+export const features = w => describeAll(signals(w));
+
+export function describeAll(list) {
+  const parts = list.map(describe), out = [];
   for (let i = 0; i < parts[0].f.length; i++) for (const p of parts) out.push(p.f[i]);
-  for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) {
+  for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
     let r = 0;
     for (let n = 0; n < N; n++) r += parts[i].z[n] * parts[j].z[n];
     out.push(r / N);
@@ -131,9 +133,11 @@ export function calibrate(p, temperature) {
   return e.map(v => v / sum);
 }
 
+const lastThree = rows => rows.filter(r => r.end > rows[rows.length - 1].end - 3 + 1e-6);
+
 // The average of the last three seconds, as the service answers. rows: [{end, probs}], oldest first.
 export function current(rows, meta) {
-  const end = rows[rows.length - 1].end, last = rows.filter(r => r.end > end - 3 + 1e-6);
+  const last = lastThree(rows);
   const p = meta.labels.map((_, i) => mean(last.map(r => r.probs[i]))), top = p.indexOf(Math.max(...p));
   return { activity: meta.labels[top], confidence: p[top], uncertain: p[top] < meta.uncertain_below, probs: p };
 }
@@ -150,6 +154,54 @@ export class Changes {
     if (this.last === null) return null;
     this.last = null;
     return { activity: "stopped", confidence: 1 };
+  }
+}
+
+// Windows as 16-bit numbers, for the gateway's /second_opinion. Must match unpack() in pipeline/messages.py.
+export const SCALE = [2048, 900];                                   // up to 16 g and 36 rad/s
+export function pack(windows) {
+  const out = new DataView(new ArrayBuffer(windows.length * N * 12));
+  windows.forEach((w, k) => w.forEach((v, i) => {
+    const whole = Math.round(v * SCALE[i % 6 < 3 ? 0 : 1]);
+    out.setInt16(2 * (k * N * 6 + i), Math.max(-32768, Math.min(32767, whole)), true);
+  }));
+  return out.buffer;
+}
+
+// Design D: when the phone's answer is unsure, ask five other models about the same windows and average all six.
+// send(windows) -> Promise of one list of probabilities per window. Every answer is settled exactly once and in order:
+// with the second opinion, or with the phone's own answer if that fails, takes too long, or the next answer comes first.
+export class SecondOpinion {
+  constructor(meta, send, wait = 1000) { Object.assign(this, { meta, send, wait, asked: new Map(), settle: null }); }
+
+  // rows: [{end, probs, data}], oldest first; now = current(rows). Calls done(answer, improved).
+  add(rows, now, done) {
+    this.close();
+    for (const end of this.asked.keys()) if (end < rows[0].end) this.asked.delete(end);
+    if (!now.uncertain) return done(now, false);
+    const last = lastThree(rows), fresh = last.filter(r => !this.asked.has(r.end));      // no window is sent twice
+    if (fresh.length) {
+      const reply = (async () => this.send(fresh.map(r => r.data)))().catch(() => null);
+      fresh.forEach((r, i) => this.asked.set(r.end, reply.then(p => this.valid(p, fresh.length) ? p[i] : null)));
+    }
+    let timer;
+    const settle = (answer, improved) => {
+      if (this.settle !== settle) return;                           // already settled: too late to change it
+      clearTimeout(timer);
+      this.settle = null;
+      done(answer, improved);
+    };
+    this.settle = settle;
+    this.own = now;
+    timer = setTimeout(() => settle(now, false), this.wait);
+    Promise.all(last.map(r => this.asked.get(r.end))).then(others => {
+      if (others.includes(null)) return settle(now, false);
+      settle(current(last.map((r, i) => ({ end: r.end, probs: r.probs.map((p, c) => (p + 5 * others[i][c]) / 6) })), this.meta), true);
+    });
+  }
+  close() { this.settle?.(this.own, false); }
+  valid(p, n) {
+    return Array.isArray(p) && p.length === n && p.every(q => q?.length === this.meta.labels.length && q.every(Number.isFinite));
   }
 }
 

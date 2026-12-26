@@ -18,6 +18,8 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 | 11 | [Ship the new model, and say when it is unsure](#11-ship-the-new-model-and-say-when-it-is-unsure) | Decided |
 | 12 | [A pipeline that survives crashes](#12-a-pipeline-that-survives-crashes) | Decided |
 | 13 | [Run the model on the phone](#13-run-the-model-on-the-phone) | Decided; not tried on an iPhone |
+| 14 | [No "none of these" answer for now](#14-no-none-of-these-answer-for-now) | Decided |
+| 15 | [Ask for a second opinion when the phone is unsure](#15-ask-for-a-second-opinion-when-the-phone-is-unsure-design-d) | Provisional |
 
 ## 1. Load generator uses the sensor's schedule
 *2026-12-26*
@@ -228,8 +230,8 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 - **Next, if picked up again:** recordings of phones being handled, or showing a new activity only after it has lasted a few seconds. Neither is tested.
 - **Evidence:** [comparison](results/none_of_these.json); repeat with `python -m kaggle_runs.launch none`
 
-## 15. Ask a server when the phone is unsure (design D)
-*2026-12-26. Provisional: both tests passed, not built yet.*
+## 15. Ask for a second opinion when the phone is unsure (design D)
+*2026-12-26. Provisional: built and measured; the time on a real phone is estimated.*
 - **Problem:** the phone's least certain 20% of answers are right only 58% of the time. Would a server do better on those?
 - **Rule, fixed before the run:** sending at most 20% of answers, macro-F1 must rise by at least 0.02 with an interval above zero; it must not get
   worse when every window is turned to a random angle; and it must beat a rival that needs no server, the phone looking back over 10.24 s.
@@ -257,6 +259,13 @@ rewritten when it turns out wrong: a later one replaces it and says so.
   compressed, and one window takes at most 100 ms on a phone. That time can only be estimated on this laptop, so near the limit the answer stays
   provisional. Otherwise choose the server, if macro-F1 still rises, with an interval above zero, when recordings are replayed through the
   real page and gateway. If neither holds, design C stays the recommendation.
+- **Built:** `?ask` on the phone page and `/second_opinion` on the gateway. The phone shows its own answer at once and corrects it when the reply comes.
+  After 1 s, or when the next answer comes, its own answer stands. No window is sent twice, no device id is sent and nothing is stored.
+- **Result: run them on the phone.** The browser's version matches the gateway's on 99.92% of windows, is a 4.2 MB download, and should take 7–90 ms
+  a window on a phone. All three parts pass; the time is an estimate, so this stays provisional. It is not on the public page.
+- **The server version works too:** macro-F1 0.818 to 0.851 (+0.033 [0.017, 0.049]) in a live replay, and the phone's own answers when the server is gone.
+  But it sends 1.5 MB an hour, 70% of what streaming everything in the same format would take, for the same gain.
+- **More evidence:** [full results](results/second_opinion.md), [the four designs compared](design.md)
 - **Evidence:** [comparison](results/phone_and_server.json), [UCI](results/phone_and_server_uci.json); code in `training/phone_and_server.py`, `server_models.py`, `server_on_uci.py`
 
 ## Mistakes worth remembering
