@@ -1,6 +1,6 @@
 """
-A fuller hand-made feature set, so the neural networks are compared with good features and not only with
-the 13 the service uses today. Plain NumPy.
+Rhythm, shape and movement features for a window. The service and the training code both use this file.
+Plain NumPy.
 
 Signals: the 6 sensor axes (these depend on the phone's angle), and 6 that do not: the size of each
 sensor's vector, and its movement along and across gravity.
@@ -8,10 +8,20 @@ For each signal: spread and shape, how fast it changes, and its rhythm (from the
 """
 import numpy as np
 
-from training.models import upright
-
 RATE = 50.0
 BANDS = [(0.3, 1), (1, 2), (2, 3), (3, 5), (5, 10), (10, 25.1)]         # Hz; steps are around 1.5-2.5
+
+
+def upright(x):
+    """(n, 128, 6) -> (n, 128, 4): movement along gravity and across it, for each sensor. The window's mean
+    acceleration stands in for gravity. The result does not depend on the phone's angle."""
+    down = x[..., :3].mean(1, keepdims=True)
+    down = down / np.maximum(np.linalg.norm(down, axis=2, keepdims=True), 1e-6)
+    out = []
+    for s in (x[..., :3], x[..., 3:]):
+        along = (s * down).sum(2, keepdims=True)
+        out += [along, np.linalg.norm(s - along * down, axis=2, keepdims=True)]
+    return np.concatenate(out, 2)
 
 
 def _per_signal(s):
@@ -45,7 +55,7 @@ def rich(X, upright_only=False, chunk=4096):
     for k in range(0, len(X), chunk):
         x = np.asarray(X[k:k + chunk], np.float32)
         size = np.stack([np.linalg.norm(x[..., :3], axis=2), np.linalg.norm(x[..., 3:], axis=2)], 2)
-        free = np.concatenate([size, upright(x).numpy()], 2)
+        free = np.concatenate([size, upright(x)], 2)
         s = free if upright_only else np.concatenate([x, free], 2)
         out.append(np.concatenate([_per_signal(s), _correlations(s)], 1).astype(np.float32))
     return np.concatenate(out)

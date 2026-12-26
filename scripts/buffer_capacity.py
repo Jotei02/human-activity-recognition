@@ -11,7 +11,7 @@ port, res = 8500, {}
 for rep in range(2):
   for buf in ("server_clock","event_time"):
     port+=1
-    env=dict(os.environ,BUFFER=buf,METRICS_WINDOW="200000",PYTHONPATH=os.getcwd(),OMP_NUM_THREADS="1")
+    env=dict(os.environ,MODEL="uci_v1",BUFFER=buf,METRICS_WINDOW="200000",PYTHONPATH=os.getcwd(),OMP_NUM_THREADS="1")
     srv=subprocess.Popen(["taskset","-c","0",sys.executable,"-m","uvicorn","inference.api.main:app","--port",str(port),"--log-level","warning"],env=env)
     try:
         assert wait_ready(port) and srv.poll() is None

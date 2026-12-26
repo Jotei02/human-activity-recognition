@@ -5,12 +5,11 @@
 #
 # Run it from the repo root. It:
 #   1. creates .venv and installs requirements.txt
-#   2. pins scikit-learn in requirements-serve.txt to the version it trains with
-#   3. runs the unit tests
-#   4. uses data/processed/*.npy if present (otherwise builds it from the raw UCI files)
-#   5. trains the MLP and XGBoost, evaluates, benchmarks, makes the EDA plots
-#   6. (--with-loadtest) runs the load-test sweep, about 12 minutes
-#   7. fills the README tables from the result files
+#   2. runs the unit tests
+#   3. uses data/processed/*.npy if present (otherwise builds it from the raw UCI files)
+#   4. trains the MLP and XGBoost, evaluates, benchmarks, makes the EDA plots
+#   5. (--with-loadtest) runs the load-test sweep, about 12 minutes
+#   6. fills the README tables from the result files
 #
 # Options
 #   --with-loadtest   also run the load sweep. This REPLACES the load table in the README,
@@ -41,28 +40,16 @@ PY=".venv/bin/python"
 run() { echo; echo "+ $*"; if [ "$DRY" = 0 ]; then "$@"; fi; }
 step() { echo; echo "=================== $* ==================="; }
 
-step "1/7  virtualenv + dependencies"
+step "1/6  virtualenv + dependencies"
 run python3 -m venv .venv
 run $PY -m pip install -q --upgrade pip
 run $PY -m pip install -r requirements.txt
 
-step "2/7  pin scikit-learn for the Docker image"
-if [ "$DRY" = 0 ]; then
-  $PY - <<'PYEOF'
-import re, sklearn
-p = "requirements-serve.txt"
-s = open(p).read()
-s = re.sub(r"(?m)^scikit-learn.*$", f"scikit-learn=={sklearn.__version__}", s)
-open(p, "w").write(s)
-print("requirements-serve.txt -> scikit-learn==" + sklearn.__version__)
-PYEOF
-else echo "+ (would pin scikit-learn in requirements-serve.txt)"; fi
-
-step "3/7  unit tests"
+step "2/6  unit tests"
 run $PY tests/test_buffer.py
 run $PY tests/test_metrics.py
 
-step "4/7  data"
+step "3/6  data"
 NEED_PREP=$FORCE
 for f in X_train y_train X_test y_test train_stream; do
   [ -f "data/processed/$f.npy" ] || NEED_PREP=1
@@ -74,7 +61,7 @@ else
   echo "data/processed already complete, skipping preparation."
 fi
 
-step "5/7  train, evaluate, benchmark, EDA"
+step "4/6  train, evaluate, benchmark, EDA"
 run mkdir -p model docs
 run $PY train_mlp.py
 run $PY train_xgboost.py
@@ -86,7 +73,7 @@ else
   echo "Skipping EDA: $UCI_DIR not found (eda.py needs the raw signals)."
 fi
 
-step "6/7  load test"
+step "5/6  load test"
 # Never let a stale results file overwrite the README's load table by accident.
 if [ -f load_test_results.json ] && [ "$DRY" = 0 ]; then
   mv load_test_results.json load_test_results.previous.json
@@ -98,7 +85,7 @@ else
   echo "Skipped (add --with-loadtest to run it). The README keeps its existing load table."
 fi
 
-step "7/7  fill README tables"
+step "6/6  fill README tables"
 run $PY scripts/fill_readme.py
 
 if [ "$DRY" = 0 ]; then

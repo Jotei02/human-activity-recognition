@@ -1,0 +1,62 @@
+[
+ {
+  "model": "uci_v1",
+  "users": 400,
+  "rate_hz": 50.0,
+  "predictions": 2184,
+  "server_core_use": 0.33,
+  "predict_p50_ms": 0.234,
+  "e2e_p50_ms": 0.508,
+  "e2e_p99_ms": 0.988
+ },
+ {
+  "model": "hhar",
+  "users": 400,
+  "rate_hz": 50.0,
+  "predictions": 2184,
+  "server_core_use": 0.46,
+  "predict_p50_ms": 0.593,
+  "e2e_p50_ms": 0.885,
+  "e2e_p99_ms": 3.994
+ },
+ {
+  "model": "hhar",
+  "users": 800,
+  "rate_hz": 50.0,
+  "predictions": 4370,
+  "server_core_use": 0.69,
+  "predict_p50_ms": 0.503,
+  "e2e_p50_ms": 0.782,
+  "e2e_p99_ms": 2.886
+ },
+ {
+  "model": "uci_v1",
+  "users": 400,
+  "rate_hz": 50.0,
+  "predictions": 2184,
+  "server_core_use": 0.31,
+  "predict_p50_ms": 0.229,
+  "e2e_p50_ms": 0.496,
+  "e2e_p99_ms": 0.862
+ },
+ {
+  "model": "hhar",
+  "users": 400,
+  "rate_hz": 50.0,
+  "predictions": 2184,
+  "server_core_use": 0.4,
+  "predict_p50_ms": 0.55,
+  "e2e_p50_ms": 0.806,
+  "e2e_p99_ms": 1.393
+ },
+ {
+  "model": "hhar",
+  "users": 800,
+  "rate_hz": 50.0,
+  "predictions": 4368,
+  "server_core_use": 0.69,
+  "predict_p50_ms": 0.507,
+  "e2e_p50_ms": 0.779,
+  "e2e_p99_ms": 2.305
+ }
+]

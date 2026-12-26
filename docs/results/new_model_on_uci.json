@@ -1,0 +1,62 @@
+{
+ "people": 30,
+ "windows": 8355,
+ "macro_f1": [
+  0.8083381497738252,
+  0.7691591906975154,
+  0.8450120366032092
+ ],
+ "accuracy": 0.8239377618192699,
+ "f1_by_activity": {
+  "walk": 0.8250484183344093,
+  "stairsup": 0.803921568627451,
+  "stairsdown": 0.7952732644017725,
+  "sit": 0.8249295333542124,
+  "stand": 0.8646435452793835
+ },
+ "share_uncertain": 0.20682226211849192,
+ "accuracy_when_certain": 0.8972385694884563,
+ "answers_given": {
+  "walk": {
+   "walk": 1278,
+   "stairsup": 117,
+   "stairsdown": 325,
+   "sit": 0,
+   "stand": 0,
+   "bike": 2
+  },
+  "stairsup": {
+   "walk": 85,
+   "stairsup": 1148,
+   "stairsdown": 308,
+   "sit": 0,
+   "stand": 0,
+   "bike": 3
+  },
+  "stairsdown": {
+   "walk": 13,
+   "stairsup": 47,
+   "stairsdown": 1346,
+   "sit": 0,
+   "stand": 0,
+   "bike": 0
+  },
+  "sit": {
+   "walk": 0,
+   "stairsup": 0,
+   "stairsdown": 0,
+   "sit": 1317,
+   "stand": 451,
+   "bike": 9
+  },
+  "stand": {
+   "walk": 0,
+   "stairsup": 0,
+   "stairsdown": 0,
+   "sit": 99,
+   "stand": 1795,
+   "bike": 12
+  }
+ },
+ "moving_or_still_accuracy": 0.9974865350089767
+}

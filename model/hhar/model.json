@@ -1,0 +1,42 @@
+{
+ "labels": [
+  "walk",
+  "stairsup",
+  "stairsdown",
+  "sit",
+  "stand",
+  "bike"
+ ],
+ "temperature": 1.177025441722838,
+ "uncertain_below": 0.6896864314874014,
+ "trees": 96,
+ "features": 159,
+ "window_seconds": 2.56,
+ "samples": 128,
+ "trained_on": "HHAR phones, 9 people, 58215 windows",
+ "trained_at": "2026-12-26",
+ "scores": {
+  "new_person_and_phone_macro_f1": [
+   0.799500448914022,
+   0.7554466592528862,
+   0.8417444276848699
+  ],
+  "averaged_macro_f1": [
+   0.8192835044407132,
+   0.7715855164949121,
+   0.8647189452601579
+  ],
+  "averaged_accuracy": 0.8307652666838443,
+  "accuracy_when_certain": 0.8972129176329124,
+  "accuracy_when_uncertain": 0.5649746628875719,
+  "share_uncertain": 0.2,
+  "averaged_f1_by_activity": {
+   "walk": 0.9350853725706193,
+   "stairsup": 0.7737015425501185,
+   "stairsdown": 0.8052489064778171,
+   "sit": 0.7684981355856059,
+   "stand": 0.7458394879369769,
+   "bike": 0.9392146315223239
+  }
+ }
+}

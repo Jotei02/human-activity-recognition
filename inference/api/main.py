@@ -15,9 +15,8 @@ from pydantic import BaseModel
 
 from utils.buffer import SlidingWindow
 from utils.event_window import EventTimeWindow
-from utils.features import extract_features
 from utils.metrics import MetricsCollector
-from utils.predictor import ONNXPredictor
+from utils.predictor import ActivityModel, ONNXPredictor
 from utils.store import PredictionStore
 from inference.api.queue import sensor_queue
 
@@ -36,15 +35,19 @@ STRIDE_S = float(os.getenv("STRIDE_S", "1.0"))        # one prediction per this 
 LATENESS_S = float(os.getenv("LATENESS_S", "60"))     # how old late data may be and still be used
 buffers = defaultdict(lambda: EventTimeWindow(stride=STRIDE_S, lateness=LATENESS_S)
                       if BUFFER == "event_time" else SlidingWindow(n_channels=6, n_samples=128))
-MODEL_PATH = "model/mlp_model.onnx"
-predictor = ONNXPredictor(MODEL_PATH, "model/scaler.pkl")
-MODEL_VERSION = hashlib.sha256(open(MODEL_PATH, "rb").read()).hexdigest()[:12]
-store = PredictionStore()
+# hhar   - tested on people, phones and phone angles it had not seen (default)
+# uci_v1 - the first version's model, which fails on real phones. Kept to repeat the v1 load tests.
+MODEL = os.getenv("MODEL", "hhar")
+if MODEL not in ("hhar", "uci_v1"):
+    raise ValueError(f"MODEL must be hhar or uci_v1, got {MODEL!r}")
+model = ActivityModel() if MODEL == "hhar" else ONNXPredictor()
+MODEL_VERSION = hashlib.sha256(model.path.read_bytes()).hexdigest()[:12]
+store = PredictionStore(model.labels, uncertain_below=model.uncertain_below)
 # Warm-up: the first ONNX Runtime calls allocate buffers / initialise kernels and are
 # several times slower than steady state. Do them before serving so that one-off cost
 # doesn't show up as a latency outlier in /metrics (it dominated p99 for short runs).
 for _ in range(20):
-    predictor.predict(np.zeros((1, 13), dtype=np.float32))
+    model.probabilities(np.zeros((1, 128, 6), dtype=np.float32))
 # Rolling window for latency percentiles. Default 500 suits interactive use; for a
 # load test set METRICS_WINDOW high enough to cover the whole run
 # (e.g. users * 50 Hz * seconds).
@@ -142,7 +145,8 @@ async def ingest_batch(batch: SensorBatch):
 
 @app.get("/devices/{user_id}/latest")
 async def latest(user_id: int):
-    """What is this device doing now? `activity` is smoothed, `label` is the newest window alone."""
+    """What is this device doing now? `activity` averages the last three seconds of answers and `uncertain`
+    says whether to trust it; `label` is the newest window alone."""
     row = store.latest(user_id)
     if row is None:
         raise HTTPException(404, "no prediction for this device yet")
@@ -180,7 +184,7 @@ async def get_metrics():
     """
     summary = metrics.get_summary(sensor_queue.qsize())
     summary["config"] = {"buffer": BUFFER, "infer_mode": INFER_MODE, "workers": NUM_WORKERS,
-                         "stride_s": STRIDE_S, "lateness_s": LATENESS_S, "model_version": MODEL_VERSION}
+                         "stride_s": STRIDE_S, "lateness_s": LATENESS_S, "model": MODEL, "model_version": MODEL_VERSION}
     if BUFFER == "event_time":
         summary["totals"]["discarded_samples"] = sum(b.discarded for b in buffers.values())
         summary["totals"]["clock_changes"] = sum(b.epoch for b in buffers.values())
@@ -191,7 +195,7 @@ async def get_metrics():
 # ------------------------------------------------------------------
 
 def infer_if_ready(user_id: int, buf: SlidingWindow, enqueued_at: float):
-    """Run window -> features -> ONNX if the buffer holds a valid window."""
+    """Run the model if the buffer holds a valid window."""
     if not buf.is_full():
         return
     window = buf.get_window()
@@ -202,21 +206,20 @@ def infer_if_ready(user_id: int, buf: SlidingWindow, enqueued_at: float):
 
 
 def predict(user_id: int, window, window_end: float, epoch: int, enqueued_at: float):
-    features = extract_features(window)
-
-    t0 = time.perf_counter()
-    label, confidence = predictor.predict(features)
+    t0 = time.perf_counter()                     # features and model
+    probs = model.probabilities(window[None])[0]
     latency_ms = (time.perf_counter() - t0) * 1000
 
     metrics.record_latency(latency_ms)
-    store.add(user_id, window_end, epoch, label, confidence, time.time())
+    store.add(user_id, window_end, epoch, probs, time.time())
     # NOTE: server-side only. For batched requests it excludes the time the phone
     # spent collecting the batch (up to batch_size / 50 s).
     metrics.record_e2e_latency((time.perf_counter() - enqueued_at) * 1000)
     # debug, not info/print: at 50Hz x N users this fires thousands
     # of times a minute and the I/O would distort the load test.
-    logger.debug("[USER %d] %s (conf=%.2f, latency=%.2fms)",
-                 user_id, label, confidence, latency_ms)
+    if logger.isEnabledFor(logging.DEBUG):
+        logger.debug("[USER %d] %s (conf=%.2f, latency=%.2fms)",
+                     user_id, model.labels[int(probs.argmax())], probs.max(), latency_ms)
 
 
 DEBUG_GAPS = os.getenv("DEBUG_GAPS") == "1"

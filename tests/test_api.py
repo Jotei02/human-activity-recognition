@@ -57,9 +57,20 @@ def test_unknown_device_is_404_and_bad_numbers_are_422(client):
 
 def test_one_odd_window_does_not_flip_the_activity():
     from utils.store import PredictionStore
-    s = PredictionStore()
-    for i, label in enumerate(["SIT", "SIT", "WALK"]):
-        s.add("d", i, 0, label, 1, 0)
-    assert s.latest("d")["label"] == "WALK" and s.latest("d")["activity"] == "SIT"
-    s.add("d", 1.5, 0, "SIT", 1, 0)               # late: sorted into place, not shown as newest
-    assert s.latest("d")["window_end"] == 2
+    s = PredictionStore(["SIT", "WALK"], uncertain_below=0.7)
+    for i, p in enumerate([[.9, .1], [.8, .2], [.3, .7]]):
+        s.add("d", i, 0, p, 0)
+    now = s.latest("d")
+    assert now["label"] == "WALK" and now["activity"] == "SIT"
+    assert now["activity_confidence"] == pytest.approx(2 / 3, abs=1e-3) and now["uncertain"]
+    s.add("d", 1.5, 0, [1, 0], 0)                 # late: sorted into place, not shown as newest
+    assert s.latest("d")["window_end"] == 2 and not s.latest("d")["uncertain"]
+
+
+def test_answers_from_before_a_pause_or_a_clock_change_are_not_averaged_in():
+    from utils.store import PredictionStore
+    s = PredictionStore(["SIT", "WALK"])
+    s.add("d", 9, 0, [1, 0], 0), s.add("d", 10, 0, [1, 0], 0), s.add("d", 40, 0, [.4, .6], 0)
+    assert s.latest("d")["activity"] == "WALK"
+    s.add("d", 41, 0, [0, 1], 0), s.add("d", 5, 1, [1, 0], 0)      # clock restarted
+    assert s.latest("d")["activity"] == "SIT"

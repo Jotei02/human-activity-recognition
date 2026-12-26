@@ -5,6 +5,7 @@ Run the model comparison on Kaggle CPUs (private kernels, no GPU).
     python -m kaggle_runs.launch train           # five kernels, after prep has finished
     python -m kaggle_runs.launch train NAME      # only the job that starts with this model
     python -m kaggle_runs.launch wait prep|train|NAME # until done; exits 1 if any kernel failed
+    python -m kaggle_runs.launch final           # train the model that ships, after prep; wait final
     python -m kaggle_runs.launch prep-sizes | train-sizes | wait sizes-prep|sizes | fetch-sizes DIR
                                                  # the same for windows of 1.28 to 10.24 s
     python -m kaggle_runs.launch fetch DIR       # results and logs into DIR
@@ -139,12 +140,16 @@ def main():
     elif cmd == "train":
         for j in [j for j in JOBS if arg in ("", j[0])]:
             push(slug(j), train_steps(j), [PREP])
+    elif cmd == "final":
+        push("har-final", ["pip install -q onnxmltools onnxruntime", "python -m training.final --windows $WINDOWS --out $OUT/hhar"], [PREP])
     elif cmd == "prep-sizes":
         push(SIZES_PREP, PREP_STEPS[:-1] + [PREP_STEPS[-1].replace("hhar_windows.npz", f"hhar_windows_{s}.npz --seconds {s}")
                                             for s in (1.28, 2.56, 5.12, 10.24)])
     elif cmd == "train-sizes":
         for name, job in SIZE_JOBS.items():
             push(name, size_steps(*job), [SIZES_PREP])
+    elif cmd == "wait" and arg == "final":
+        wait(["har-final"])
     elif cmd == "wait" and arg in ("sizes-prep", "sizes"):
         wait([SIZES_PREP] if arg == "sizes-prep" else list(SIZE_JOBS))
     elif cmd == "fetch-sizes" and arg:

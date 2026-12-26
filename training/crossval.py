@@ -22,7 +22,7 @@ import numpy as np
 import torch
 
 from training import models as M
-from training.rich_features import rich
+from utils.rich_features import rich
 from training.switching import STEPS, pairs, spliced
 
 GROUPS = [list("abc"), list("def"), list("ghi")]

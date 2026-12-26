@@ -1,0 +1,8 @@
+{
+ "windows_expected": 1405,
+ "windows_answered": 1405,
+ "same_label": 1405,
+ "largest_confidence_difference": 0.09440547227859497,
+ "p99_confidence_difference": 0.0024840664118528366,
+ "model": "8b9545a7ec71"
+}

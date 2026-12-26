@@ -8,10 +8,10 @@ WORKDIR /app
 COPY requirements-serve.txt .
 RUN pip install -r requirements-serve.txt
 
-# Serving code + the deployable model artifacts (ONNX model and fitted scaler)
+# Serving code + the model
 COPY inference/ inference/
 COPY utils/ utils/
-COPY model/mlp_model.onnx model/scaler.pkl model/
+COPY model/hhar/ model/hhar/
 
 EXPOSE 8000
 

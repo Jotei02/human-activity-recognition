@@ -3,8 +3,8 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from training.models import random_rotation             # noqa: E402
-from training.rich_features import _per_signal, rich    # noqa: E402
+from training.models import random_rotation, upright as upright_torch    # noqa: E402
+from utils.rich_features import _per_signal, rich, upright              # noqa: E402
 
 X = (np.random.default_rng(0).normal(size=(6, 128, 6)) + [0, 0, 5, 0, 0, 0]).astype(np.float32)
 
@@ -23,3 +23,7 @@ def test_finds_the_step_rate():
 
 def test_a_phone_lying_still_gives_finite_numbers():
     assert np.isfinite(rich(np.zeros((2, 128, 6), np.float32))).all()
+
+
+def test_numpy_and_torch_agree_on_which_way_is_up():
+    np.testing.assert_allclose(upright(X), upright_torch(X).numpy(), rtol=1e-4, atol=1e-4)

@@ -12,9 +12,10 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 | 5 | [Test on real phones, not only UCI](#5-test-on-real-phones-not-only-uci) | Decided |
 | 6 | [Hold out the person and the phone together](#6-hold-out-the-person-and-the-phone-together) | Decided |
 | 7 | [Test phones at any angle](#7-test-phones-at-any-angle) | Decided |
-| 8 | [Better features instead of a neural network](#8-better-features-instead-of-a-neural-network) | Decided; not in the service yet |
-| 9 | [Window size](#9-window-size) | Decided; not in the service yet |
+| 8 | [Better features instead of a neural network](#8-better-features-instead-of-a-neural-network) | Decided |
+| 9 | [Window size](#9-window-size) | Decided |
 | 10 | [Phones only, no watches](#10-phones-only-no-watches) | Decided |
+| 11 | [Ship the new model, and say when it is unsure](#11-ship-the-new-model-and-say-when-it-is-unsure) | Decided |
 
 ## 1. Load generator uses the sensor's schedule
 *2026-12-26*
@@ -48,8 +49,8 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 ## 4. Predictions can be read back, and are smoothed
 *2026-12-26*
 - **Problem:** predictions were counted but never returned.
-- **Decision:** `/devices/{id}/latest` and `/history`. `activity` is the majority of the last three answers, so one odd
-  window does not change what the user sees. Every prediction carries its model version.
+- **Decision:** `/devices/{id}/latest` and `/history`. `activity` was the majority of the last three answers, so one odd
+  window did not change what the user saw. Entry 9 replaced the vote with an average. Every prediction carries its model version.
 - **Cost:** smoothing delays a real change. Entry 9 measures the lag of the window alone; smoothing adds about half a second.
 - **Known limit:** kept in memory and lost on restart. The pipeline design will add storage.
 
@@ -59,7 +60,7 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 - **Found:** the shipped model scores 0.76 macro-F1 on UCI's test set and **0.12** on HHAR's phones, over the five
   activities they share. It mostly answers "laying". Turning the axes by the best right-angle rotation, chosen with the
   labels, gives 0.55, so much of the drop is the phone's angle.
-- **Decision:** train and test on HHAR. The shipped model stays in place only until its replacement is ready.
+- **Decision:** train and test on HHAR. Entry 11 replaced the model.
 - **Evidence:** [data](results/old_model_on_hhar.json)
 
 ## 6. Hold out the person and the phone together
@@ -81,7 +82,7 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 - **Evidence:** [model comparison](results/models.md)
 
 ## 8. Better features instead of a neural network
-*2026-12-26. Confirmed after entry 9; not in the service yet.*
+*2026-12-26. Confirmed after entry 9.*
 - **Problem:** the service's 13 features (mean and spread per axis, one overall size) hold nothing about rhythm, and the
   means mostly record the phone's tilt. Comparing networks only with these was unfair to feature-based models.
 - **Options:** macro-F1 on a new person and phone, then with phones turned:
@@ -105,7 +106,7 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 - **Evidence:** [model comparison](results/models.md)
 
 ## 9. Window size
-*2026-12-26. Decided; averaging is not in the service yet.*
+*2026-12-26*
 - **Problem:** 2.56 s was inherited from UCI and never tested. A longer window sees more steps, but keeps seeing the
   previous activity after a change.
 - **Options:** the chosen model on a new person and phone, scored at the same 41,855 moments for every size. "Catches up" is
@@ -115,7 +116,7 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 | --- | --- | --- |
 | 1.28 s | 0.750 | 1.5 s |
 | 2.56 s | 0.782 | 2.5 s |
-| 2.56 s, majority of the last three (the service today) | 0.802 | not measured |
+| 2.56 s, majority of the last three (the service until then) | 0.802 | not measured |
 | **2.56 s, average of the last three** | **0.809** | 3 s |
 | 5.12 s | 0.822 | 5 s |
 | 10.24 s | 0.843 | 9.5 s |
@@ -135,6 +136,22 @@ rewritten when it turns out wrong: a later one replaces it and says so.
   have the hardest delivery delays.
 - **Not tried:** training on watch data.
 - **Evidence:** [model comparison](results/models.md)
+
+## 11. Ship the new model, and say when it is unsure
+*2026-12-26*
+- **Recipe:** entry 8's features and XGBoost with 96 trees, the median over the nine folds. The fixed recipe was scored on those folds
+  again (0.80 [0.76, 0.84]; 0.82 averaged), then trained on all nine people.
+- **Uncertain answers:** `uncertain` is true below 0.69 confidence, set so that 20% of the averaged answers in the folds fall
+  under it. Those are right 56% of the time, and the others 90%.
+- **Outside test:** 0.81 [0.77, 0.85] macro-F1 on all 30 people in UCI HAR, which it never trained on. Nothing was changed
+  after seeing it.
+- **Live check:** 1,405 windows of real recordings, sent through the HTTP API, got the same label as in the training code.
+- **Cost:** 0.55 ms per prediction against 0.23 ms for the first model, and 40–46% of a core for 400 phones against 31–33%. The service no
+  longer needs scikit-learn.
+- **Limits:** the number of trees and the 0.69 threshold come from the folds they are reported on, so those scores are slightly optimistic. No
+  recordings from a pocket or hand have been tested.
+- **Evidence:** [scores](../model/hhar/model.json), [UCI](results/new_model_on_uci.json), [live check](results/live_check.json),
+  [load](results/model_capacity.json)
 
 ## Mistakes worth remembering
 - **The replay stream repeated itself (2026-12-26).** An old `train_stream.npy` on the development machine joined UCI

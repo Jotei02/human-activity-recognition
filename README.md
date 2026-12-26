@@ -1,8 +1,8 @@
 # Real-time Human Activity Recognition service
 
-Streaming activity classification (walking, upstairs, downstairs, sitting, standing, laying) from smartphone accelerometer + gyroscope data, served with FastAPI and ONNX Runtime. Trained on the [UCI HAR dataset](https://archive.ics.uci.edu/dataset/240/human+activity+recognition+using+smartphones) (30 subjects, 50 Hz, 6 channels).
+Tells what a person is doing (walking, going up or down stairs, sitting, standing, cycling) from their phone's motion sensors, live, for many phones at once. Built with FastAPI and ONNX Runtime.
 
-The model is the easy part. This repo is about the serving path: handling irregular real-world sample timing, measuring latency under concurrent users, and comparing runtimes honestly.
+The first version scored 0.80 on its own lab test data and 0.12 on recordings from other phones. This version was built around the reasons for that: phones worn at another angle, late data, wrong clocks. Every change is in the [decision log](docs/decisions.md).
 
 ## Architecture
 
@@ -14,11 +14,10 @@ flowchart LR
     API[FastAPI<br/>/ingest, /ingest_batch] -->|enqueue| Q[(asyncio.Queue)]
     Q --> W[4 async workers]
     W --> B[Per-device EventTimeWindow<br/>sensor time, 2.56 s every 1 s]
-    B -->|resample to 128 x 6<br/>wait if gap > 0.2 s| F[Features<br/>mean, std, RMS = 13]
-    F --> S[StandardScaler]
-    S --> O[ONNX Runtime<br/>MLP]
+    B -->|resample to 128 x 6<br/>wait if gap > 0.2 s| F[159 features that ignore<br/>the phone's angle]
+    F --> O[ONNX Runtime<br/>XGBoost]
     O --> L[(recent predictions<br/>in memory)]
-    L --> R[GET /devices/id/latest<br/>and /history]
+    L -->|average of last 3 s| R[GET /devices/id/latest<br/>and /history]
     W -.-> M[MetricsCollector]
     M --> ME[GET /metrics<br/>p50/p95/p99, queue depth,<br/>worker busy time]
 ```
@@ -29,7 +28,24 @@ Both endpoints only validate and enqueue, so request handling never waits on inf
 
 ### Model accuracy
 
-The test set is the UCI held-out subjects, so these numbers are across unseen people.
+Macro-F1 (1.0 is perfect) on people the model has never seen:
+
+| Tested on | First version | **Current model** |
+|---|---:|---:|
+| HHAR phones, new people and a new phone model | 0.12 (5 activities) | **0.80** [0.76, 0.84] |
+| The same, averaging the last three answers as the service does | – | **0.82** [0.77, 0.86] |
+| UCI HAR, a dataset the current model never trained on (5 activities) | 0.76 (trained on UCI) | **0.81** [0.77, 0.85] |
+
+- **It says when it is unsure.** On HHAR, the 20% of answers marked `uncertain` are right 56% of the time, the rest 90%.
+- **Weakest at** telling sitting from standing, and stairs up from stairs down.
+- **A random split of the same data would have claimed 0.99**, because each person's steps would be in both training and test data.
+- HHAR scores come from nine folds that hold out people and a phone model together; the shipped model is then trained on all of it. The two versions' UCI scores are not on the same people: 9 test people for the first, all 30 for the current one.
+
+How it was chosen from eight models: [model comparison](docs/results/models.md), [window size](docs/results/window_sizes.md). Scores: [model.json](model/hhar/model.json), [UCI](docs/results/new_model_on_uci.json).
+
+### The first version's model (v1)
+
+Kept so the earlier numbers can be checked. The test set is the UCI held-out subjects, so these numbers are across unseen people.
 
 <!-- EVAL:START -->
 | Class | MLP F1 | XGBoost F1 | Both models wrong |
@@ -62,6 +78,10 @@ Single-sample (batch size 1) inference, CPU, to mimic streaming. Each runtime is
 <!-- BENCH:END -->
 
 ### Load test
+
+**The current service** keeps 800 simulated phones at 50 Hz on one core, using 69% of it, with an end-to-end p99 of 2–3 ms ([data](docs/results/model_capacity.json), `python scripts/model_capacity.py`). At 400 phones the current model takes 40–46% of the core, against 31–33% for the first one.
+
+**The table below was measured with v1**, which had the whole CPU (`MODEL=uci_v1 BUFFER=server_clock` gives the same setup).
 
 N simulated phones each produce 50 samples/s for 60 s against one server process. Every row uses a fresh server, so the counters never mix between runs. There are two kinds of row:
 
@@ -111,7 +131,7 @@ Every change since v1, with its evidence and cost, is in the [decision log](docs
 
 **ONNX Runtime for serving.** Training happens in PyTorch (MLP) and XGBoost, but the service only needs forward passes. Exporting to ONNX removes the PyTorch dependency from the serving image, gives one runtime for both model families, and allows int8 quantization. Whether it is actually faster here is an empirical question, so the benchmark table compares PyTorch, ONNX fp32 and ONNX int8 on latency, size and F1 rather than assuming. For a model this small, per-call overhead matters more than arithmetic, so differences may be modest.
 
-**Handcrafted features and a small MLP.** Thirteen features (per-channel mean and std, plus RMS magnitude) keep inference cheap and every input interpretable. XGBoost on the same features is the baseline, and `evaluate.py` reports where the two models disagree.
+**Features that ignore the phone's angle.** The first model's 13 features (mean and spread per axis) mostly recorded how the phone was tilted. The current 159 describe rhythm, shape and movement along and across gravity, so turning the phone does not change them. They matched the best neural network on phones worn as recorded, and it fell from 0.79 to 0.19 when the phones were turned ([decision log](docs/decisions.md), entry 8).
 
 **Batched ingestion.** A phone can send about a second of samples in one request (`/ingest_batch`) instead of 50 separate ones. `SlidingWindow.append_many` merges a batch with one sort and one trim, and the default mode makes one prediction per batch. Equivalence with repeated `append` (out-of-order and duplicate timestamps included) is covered in `tests/test_buffer.py`. In the load tests this sustained 40,000 samples/s (800 users) versus about 1,900 samples/s for single-sample mode, at the cost of up to a second of added staleness per prediction and 50x fewer predictions. Fewer requests and fewer predictions contribute about equally to the gain ([measurement](docs/results/README.md)). `INFER_MODE=per_sample` on the server runs one prediction per sample in a batch, for that comparison.
 
@@ -161,7 +181,7 @@ python tests/parity_test.py --uci "data/raw/UCI HAR Dataset"
 
 A single manual run against an already-running server is also possible: `python load_test.py --users 20 --batch-size 50`. Restart the server between runs, because `/metrics` counters are cumulative.
 
-Server settings (environment variables): `BUFFER` (`event_time` or `server_clock`), `STRIDE_S` (seconds between predictions, default 1), `LATENESS_S` (how late data may arrive, default 60), `NUM_WORKERS` (default 4), `METRICS_WINDOW` (latency samples kept for percentiles, default 500), `INFER_MODE` (`per_batch` or `per_sample`, for `server_clock` only), `DEBUG_GAPS=1` (print where a user's timestamp stream has a hole).
+Server settings (environment variables): `MODEL` (`hhar`, or `uci_v1` for the first version's), `BUFFER` (`event_time` or `server_clock`), `STRIDE_S` (seconds between predictions, default 1), `LATENESS_S` (how late data may arrive, default 60), `NUM_WORKERS` (default 4), `METRICS_WINDOW` (latency samples kept for percentiles, default 500), `INFER_MODE` (`per_batch` or `per_sample`, for `server_clock` only), `DEBUG_GAPS=1` (print where a user's timestamp stream has a hole).
 
 ### Docker
 
@@ -172,16 +192,20 @@ docker run --rm -p 8000:8000 har-service
 curl localhost:8000/metrics
 ```
 
-The image contains only the serving code, `model/mlp_model.onnx` and `model/scaler.pkl`. Build it after training so those files exist.
+The image contains only the serving code and `model/hhar/`.
 
 ## Layout
 
 ```
 inference/api/     FastAPI app, queue, workers
-utils/             SlidingWindow, features, ONNX predictor, metrics
-train_mlp.py       MLP training + ONNX export
-train_xgboost.py   XGBoost training + ONNX export
-evaluate.py        per-class metrics, confusion matrices, model disagreement
+utils/             windows, features, models, recent predictions, metrics
+training/          model comparison, window sizes, and the model that ships (final.py)
+replay/            real HHAR recordings, device faults, and a check of the live service
+kaggle_runs/       runs the training on Kaggle CPUs
+docs/decisions.md  what was decided, why, and what it cost
+train_mlp.py       v1: MLP training + ONNX export
+train_xgboost.py   v1: XGBoost training + ONNX export
+evaluate.py        v1: per-class metrics, confusion matrices, model disagreement
 benchmark.py       runtime comparison (PyTorch / ONNX fp32 / int8 / XGBoost)
 load_test.py       multi-user load generator (single-sample and batched)
 scripts/run_all.sh   one command: fresh venv -> train -> evaluate -> benchmark -> plots -> README
@@ -197,13 +221,14 @@ FUTURE_WORK.md     prioritised improvements
 
 ## Known issues and future work
 
-- **The shipped model does not work on real phones.** It scores 0.12 macro-F1 on HHAR's phones, against 0.76 on the same five activities in UCI's test set. A replacement is being chosen ([decision log](docs/decisions.md), entries 5 to 9).
 - **State is lost on restart.** Buffers and predictions live in the server's memory.
 - **Scaling and polish.** See [FUTURE_WORK.md](FUTURE_WORK.md) for the full prioritised list.
 
 ## Limitations
 
-- UCI HAR was recorded with the phone at the waist in a lab setting. Performance on other placements or users is untested.
+- **Only waist-worn phones have been tested.** Turning the phone was simulated by rotating recordings. A pocket or a hand also changes the movement itself, and that is untested.
+- HHAR has nine people and phones released in 2012. It has no "lying down", so the model cannot answer that.
+- Smartwatches are not supported: models trained on phones do badly on them.
 - Predictions are kept in memory only: the last 600 per device.
 - Load-test numbers come from one machine with client and server co-located, and from synthetic replay of recorded data with ideal 50 Hz timing. Real phones add jitter, bursts and dropped packets, which this does not model.
 - Latency percentiles come from a rolling in-memory window, not a time-series store. In batched mode there are far fewer predictions per run, so each percentile rests on fewer samples.

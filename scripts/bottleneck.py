@@ -37,7 +37,7 @@ def cpu_seconds(pid):
 
 def run(mode, users, duration, port, stream, cores):
     batch, infer = MODES[mode]
-    env = dict(os.environ, BUFFER="server_clock", INFER_MODE=infer, METRICS_WINDOW=str(int(users * 50 * duration * 1.2) + 1000),
+    env = dict(os.environ, MODEL="uci_v1", BUFFER="server_clock", INFER_MODE=infer, METRICS_WINDOW=str(int(users * 50 * duration * 1.2) + 1000),
                PYTHONPATH=os.getcwd(), OMP_NUM_THREADS="1")
     srv = subprocess.Popen(["taskset", "-c", cores[0], sys.executable, "-m", "uvicorn", "inference.api.main:app",
                             "--port", str(port), "--log-level", "warning"], env=env)
