@@ -15,8 +15,8 @@ import numpy as np
 
 from training.windows import CLASSES
 
-MODELS = ["mlp", "xgb", "cnn", "cnn_rot", "cnn_gru"]
-TESTS = ["new_person", "new_person_phone", "watch"]
+MODELS = ["mlp", "xgb", "cnn", "cnn_rot", "cnn_gru", "cnn_upright"]
+TESTS = ["new_person", "new_person_phone", "turned", "watch"]
 KEEP = 0.8          # share of windows answered when the least certain ones are held back
 
 
@@ -36,8 +36,16 @@ def ece(prob, y, bins=15):
     return float(sum(abs(conf[b == i].mean() - ok[b == i].mean()) * (b == i).mean() for i in np.unique(b)))
 
 
+def load(folder, model):
+    """All seeds of one model, as extra folds."""
+    runs = [dict(np.load(f)) for f in sorted(Path(folder).glob(f"{model}_seed*.npz"))]
+    for i, r in enumerate(runs):
+        r["fold"] = r["fold"] + 100 * i
+    return {k: np.concatenate([r[k] for r in runs]) for k in runs[0]} if runs else None
+
+
 def per_person(d, test):
-    """{person: scores}. A person is tested in several folds; the folds are averaged."""
+    """{person: scores}. A person is tested in several folds and seeds; these are averaged."""
     out = {}
     for u in np.unique(d["user"]):
         rows = []
@@ -65,7 +73,7 @@ def main():
     a.add_argument("--dir", required=True)
     a.add_argument("--out", required=True)
     a = a.parse_args()
-    d = {m: dict(np.load(f)) for m in MODELS if (f := Path(a.dir, f"{m}.npz")).exists()}
+    d = {m: r for m in MODELS if (r := load(a.dir, m))}
     res = {t: {m: per_person(d[m], t) for m in d} for t in TESTS}
     js, md = {"tests": {}, "differences": {}, "per_class_f1": {}, "random_split": {}}, []
     names = ["macro_f1", "accuracy", "ece", f"accuracy_top_{int(KEEP * 100)}"]

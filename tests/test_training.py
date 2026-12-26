@@ -27,6 +27,11 @@ def test_rotation_is_rigid_and_shared_by_both_sensors():
     assert not torch.allclose(r, x)
 
 
+def test_upright_input_ignores_the_phones_angle():
+    x = torch.as_tensor(X) + torch.tensor([0., 0, 1, 0, 0, 0])      # add gravity
+    torch.testing.assert_close(M.upright(M.random_rotation(x)), M.upright(x), rtol=1e-3, atol=1e-3)
+
+
 def test_scaling_is_inside_the_model():
     net = M.Scaled(torch.nn.Identity(), mean=[1.] * 6, std=[2.] * 6)
     np.testing.assert_allclose(net(torch.as_tensor(X)).numpy(), (X - 1) / 2, rtol=1e-5, atol=1e-6)
@@ -46,7 +51,7 @@ def test_folds_never_share_a_person_or_the_held_out_phone(tmp_path, monkeypatch)
     np.savez(tmp_path / "w.npz", X=np.zeros((len(y), 128, 6), np.float16), y=y, device=dev, user=user)
     pm, seen = crossval.phone_model(dev), []
 
-    def spy(name, X, y, tr, va, tests, seed):
+    def spy(name, X, turned, y, tr, va, tests, seed):
         for part in (tr, va):
             assert set(pm[part]) <= set(crossval.PHONE_MODELS)
         for t in tests.values():

@@ -2,7 +2,7 @@
 Run the model comparison on Kaggle CPUs (private kernels, no GPU).
 
     python -m kaggle_runs.launch prep            # HHAR download -> windows
-    python -m kaggle_runs.launch train           # one kernel per model, after prep has finished
+    python -m kaggle_runs.launch train           # five kernels, after prep has finished
     python -m kaggle_runs.launch wait prep|train # until done; exits 1 if any kernel failed
     python -m kaggle_runs.launch fetch DIR       # results and logs into DIR
 
@@ -23,7 +23,9 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MODELS = ["mlp", "xgb", "cnn", "cnn_rot", "cnn_gru"]
+# One kernel each: Kaggle runs five CPU sessions at a time.
+JOBS = [["mlp", "xgb"], ["cnn"], ["cnn_rot"], ["cnn_gru"], ["cnn_upright"]]
+SEEDS = 3
 PREP = "har-windows"
 HHAR = "https://archive.ics.uci.edu/static/public/344/heterogeneity+activity+recognition.zip"
 PREP_STEPS = [
@@ -36,13 +38,16 @@ PREP_STEPS = [
 ]
 
 
-def slug(model):
-    return "har-cv-" + model.replace("_", "-")
+def slug(job):
+    return "har-cv-" + job[0].replace("_", "-")
 
 
-def train_steps(model):
-    base = f"python -m training.crossval --model {model} --windows $WINDOWS"
-    return [f"{base} --random-split --out $OUT/{model}_random.npz", f"{base} --out $OUT/{model}.npz"]
+def train_steps(job):
+    """Four runs at a time, one core each; the step fails if any of them fails."""
+    base = "python -m training.crossval --windows $WINDOWS --model"
+    runs = [f"{base} {m} --random-split --out $OUT/{m}_random.npz" for m in job]
+    runs += [f"{base} {m} --seed {s} --out $OUT/{m}_seed{s}.npz" for m in job for s in range(SEEDS)]
+    return [f"export OMP_NUM_THREADS=1; printf '%s\\0' {' '.join(chr(39) + r + chr(39) for r in runs)} | xargs -0 -P4 -I{{}} bash -c '{{}}'"]
 
 
 def kaggle(*args, check=True):
@@ -112,15 +117,15 @@ def main():
     if cmd == "prep":
         push(PREP, PREP_STEPS)
     elif cmd == "train":
-        for m in MODELS:
-            push(slug(m), train_steps(m), [PREP])
+        for j in JOBS:
+            push(slug(j), train_steps(j), [PREP])
     elif cmd == "wait" and arg in ("prep", "train"):
-        wait([PREP] if arg == "prep" else [slug(m) for m in MODELS])
+        wait([PREP] if arg == "prep" else [slug(j) for j in JOBS])
     elif cmd == "fetch" and arg:
-        for m in MODELS:
-            Path(arg, m).mkdir(parents=True, exist_ok=True)
-            kaggle("kernels", "output", f"{username()}/{slug(m)}", "-p", str(Path(arg, m)), check=False)
-            print(m, sorted(f.name for f in Path(arg, m).iterdir()))
+        Path(arg).mkdir(parents=True, exist_ok=True)
+        for j in JOBS:
+            kaggle("kernels", "output", f"{username()}/{slug(j)}", "-p", arg, check=False)
+        print(*sorted(f.name for f in Path(arg).iterdir()), sep="\n")
     else:
         sys.exit(__doc__)
 

@@ -9,6 +9,8 @@ one phone model (3 x 3 = 9 folds):
 
     new_person         held-out people, phone models that were in training
     new_person_phone   held-out people on the held-out phone model
+    turned             new_person_phone, with each window turned to a random angle (in HHAR every phone
+                       was worn the same way round, so the recordings alone cannot test this)
     watch              held-out people wearing a watch; training used phones only
 
 `--model X --random-split` shows what a random split of windows would have claimed.
@@ -17,6 +19,7 @@ import argparse
 import time
 
 import numpy as np
+import torch
 
 from training import models as M
 
@@ -28,38 +31,48 @@ def phone_model(device):
     return np.array([d.rsplit("_", 1)[0] for d in device])
 
 
-def fit_predict(name, X, y, tr, va, tests, seed):
-    """{test name: calibrated probabilities}. `va` is one training person kept aside for early stopping."""
+def fit_predict(name, X, turned, y, tr, va, tests, seed):
+    """{test name: calibrated probabilities}. `va` is one training person kept aside for early stopping.
+    The "turned" test reads its windows from `turned` instead of X."""
+    torch.manual_seed(seed)
+    views = {k: turned[i] if k == "turned" else X[i] for k, i in tests.items() if len(i)}
     if name in ("mlp", "xgb"):
         F = M.features(X)
+        views = {k: M.features(v) for k, v in views.items()}
         if name == "xgb":
             from xgboost import XGBClassifier
             w = len(tr) / (M.N_CLASSES * np.bincount(y[tr], minlength=M.N_CLASSES).clip(1))
             clf = XGBClassifier(n_estimators=400, max_depth=5, learning_rate=0.1, subsample=0.8, tree_method="hist",
                                 early_stopping_rounds=20, eval_metric="mlogloss", random_state=seed)
             clf.fit(F[tr], y[tr], sample_weight=w[y[tr]], eval_set=[(F[va], y[va])], verbose=False)
-            raw = lambda i: np.log(clf.predict_proba(F[i]) + 1e-9)          # noqa: E731
-            T = M.temperature(raw(va), y[va])
-            return {k: M.softmax(raw(i), T) for k, i in tests.items() if len(i)}
+            raw = lambda f: np.log(clf.predict_proba(f) + 1e-9)             # noqa: E731
+            T = M.temperature(raw(F[va]), y[va])
+            return {k: M.softmax(raw(v), T) for k, v in views.items()}
         X, net = F, M.mlp()
+    elif name == "cnn_upright":
+        X, net = M.upright(X).numpy(), M.CNN(channels=4)
+        views = {k: M.upright(v).numpy() for k, v in views.items()}
     else:
         net = M.CNNGRU() if name == "cnn_gru" else M.CNN()
     model, T = M.fit(net, X[tr], y[tr], X[va], y[va], rotate=name == "cnn_rot", seed=seed)
-    return {k: M.softmax(M.logits(model, X[i]), T) for k, i in tests.items() if len(i)}
+    return {k: M.softmax(M.logits(model, v), T) for k, v in views.items()}
 
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--model", required=True, choices=["mlp", "xgb", "cnn", "cnn_rot", "cnn_gru"])
+    p.add_argument("--model", required=True, choices=["mlp", "xgb", "cnn", "cnn_rot", "cnn_gru", "cnn_upright"])
     p.add_argument("--windows", default="data/processed/hhar_windows.npz")
     p.add_argument("--out", required=True)
     p.add_argument("--random-split", action="store_true")
+    p.add_argument("--seed", type=int, default=0)
     p.add_argument("--every", type=int, default=1, help="use every n-th window (quick check)")
     a = p.parse_args()
     d = np.load(a.windows)
     X, y, dev, user = (d[k][::a.every] for k in ("X", "y", "device", "user"))
     X, pm = X.astype(np.float32), phone_model(dev)
     phone = np.isin(pm, PHONE_MODELS)
+    torch.manual_seed(0)                    # the same turned windows for every model and seed
+    turned = M.random_rotation(torch.as_tensor(X)).numpy()
     out = {k: [] for k in ("fold", "test", "index", "prob")}
 
     def keep(fold, probs, tests):
@@ -73,7 +86,7 @@ def main():
         idx = np.random.default_rng(0).permutation(np.flatnonzero(phone))
         n = len(idx) // 10
         tests = {"random_split": idx[:2 * n]}
-        keep(0, fit_predict(a.model, X, y, idx[3 * n:], idx[2 * n:3 * n], tests, 0), tests)
+        keep(0, fit_predict(a.model, X, turned, y, idx[3 * n:], idx[2 * n:3 * n], tests, 0), tests)
     else:
         fold = 0
         for g, group in enumerate(GROUPS):
@@ -84,9 +97,10 @@ def main():
                 tr, va = np.flatnonzero(seen & ~held & (user != val)), np.flatnonzero(seen & (user == val))
                 tests = {"new_person": np.flatnonzero(seen & held),
                          "new_person_phone": np.flatnonzero(phone & held & (pm == m)),
+                         "turned": np.flatnonzero(phone & held & (pm == m)),
                          "watch": np.flatnonzero(~phone & held)}
                 assert not set(user[tr]) & set(user[tests["new_person_phone"]]) and m not in set(pm[tr])
-                probs = fit_predict(a.model, X, y, tr, va, tests, fold)
+                probs = fit_predict(a.model, X, turned, y, tr, va, tests, fold + 100 * a.seed)
                 keep(fold, probs, tests)
                 acc = {k: round(float((pr.argmax(1) == y[tests[k]]).mean()), 3) for k, pr in probs.items()}
                 print(f"{a.model} fold {fold} people {''.join(group)} phone {m}: train {len(tr)} {acc} {time.time() - t0:.0f}s", flush=True)

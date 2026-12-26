@@ -12,6 +12,19 @@ def features(X):
     return np.concatenate([X.mean(1), X.std(1), np.sqrt((X ** 2).sum(2).mean(1))[:, None]], axis=1)
 
 
+def upright(x):
+    """(n, 128, 6) -> (n, 128, 4): movement along gravity and across it, for each sensor. The window's mean
+    acceleration stands in for gravity. The result does not depend on the phone's angle."""
+    x = torch.as_tensor(x)
+    down = x[:, :, :3].mean(1, keepdim=True)
+    down = down / down.norm(dim=2, keepdim=True).clamp(min=1e-6)
+    out = []
+    for s in (x[:, :, :3], x[:, :, 3:]):
+        along = (s * down).sum(2, keepdim=True)
+        out += [along, (s - along * down).norm(dim=2, keepdim=True)]
+    return torch.cat(out, 2)
+
+
 class Scaled(nn.Module):
     """Standardise with training-set statistics, stored in the model so every runtime applies the same."""
     def __init__(self, net, mean, std):
@@ -25,11 +38,11 @@ class Scaled(nn.Module):
 
 
 class CNN(nn.Module):
-    def __init__(self, width=32):
+    def __init__(self, width=32, channels=6):
         super().__init__()
         def block(i, o, k):
             return nn.Sequential(nn.Conv1d(i, o, k, padding=k // 2, bias=False), nn.BatchNorm1d(o), nn.ReLU())
-        self.body = nn.Sequential(block(6, width, 7), nn.MaxPool1d(2), block(width, 2 * width, 5), nn.MaxPool1d(2),
+        self.body = nn.Sequential(block(channels, width, 7), nn.MaxPool1d(2), block(width, 2 * width, 5), nn.MaxPool1d(2),
                                   block(2 * width, 2 * width, 3))
         self.head = nn.Sequential(nn.Dropout(0.3), nn.Linear(2 * width, N_CLASSES))
 
