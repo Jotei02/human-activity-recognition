@@ -1,0 +1,116 @@
+{
+ "Phones_accelerometer": [
+  {
+   "device": "nexus4_1",
+   "pauses": 720,
+   "paused": 0.01,
+   "lost": 0.93,
+   "other": 0.06,
+   "median_arrival_s": 4.61,
+   "total_arrival_s": 3013.0,
+   "median_burst_s": 0.5,
+   "p90_burst_s": 0.5
+  },
+  {
+   "device": "nexus4_2",
+   "pauses": 641,
+   "paused": 0.02,
+   "lost": 0.93,
+   "other": 0.05,
+   "median_arrival_s": 4.64,
+   "total_arrival_s": 2698.0,
+   "median_burst_s": 0.5,
+   "p90_burst_s": 0.5
+  },
+  {
+   "device": "s3_1",
+   "pauses": 551,
+   "paused": 0.02,
+   "lost": 0.02,
+   "other": 0.96,
+   "median_arrival_s": 4.01,
+   "total_arrival_s": 2018.0,
+   "median_burst_s": 0.5,
+   "p90_burst_s": 0.5
+  },
+  {
+   "device": "s3_2",
+   "pauses": 698,
+   "paused": 0.13,
+   "lost": 0.01,
+   "other": 0.86,
+   "median_arrival_s": 4.18,
+   "total_arrival_s": 2697.0,
+   "median_burst_s": 0.5,
+   "p90_burst_s": 1.3
+  },
+  {
+   "device": "s3mini_1",
+   "pauses": 853,
+   "paused": 0.03,
+   "lost": 0.0,
+   "other": 0.97,
+   "median_arrival_s": 3.81,
+   "total_arrival_s": 3159.0,
+   "median_burst_s": 0.57,
+   "p90_burst_s": 0.59
+  },
+  {
+   "device": "s3mini_2",
+   "pauses": 459,
+   "paused": 0.11,
+   "lost": 0.0,
+   "other": 0.89,
+   "median_arrival_s": 7.96,
+   "total_arrival_s": 11593.0,
+   "median_burst_s": 0.61,
+   "p90_burst_s": 0.63
+  }
+ ],
+ "Watch_accelerometer": [
+  {
+   "device": "gear_1",
+   "pauses": 767,
+   "paused": 0.98,
+   "lost": 0.0,
+   "other": 0.02,
+   "median_arrival_s": 11.57,
+   "total_arrival_s": 10910.0,
+   "median_burst_s": 1.15,
+   "p90_burst_s": 2.72
+  },
+  {
+   "device": "gear_2",
+   "pauses": 462,
+   "paused": 0.98,
+   "lost": 0.0,
+   "other": 0.02,
+   "median_arrival_s": 30.93,
+   "total_arrival_s": 15788.0,
+   "median_burst_s": 2.24,
+   "p90_burst_s": 5.08
+  },
+  {
+   "device": "lgwatch_1",
+   "pauses": 59,
+   "paused": 0.98,
+   "lost": 0.02,
+   "other": 0.0,
+   "median_arrival_s": 49.96,
+   "total_arrival_s": 3347.0,
+   "median_burst_s": 0.49,
+   "p90_burst_s": 3.98
+  },
+  {
+   "device": "lgwatch_2",
+   "pauses": 314,
+   "paused": 0.96,
+   "lost": 0.0,
+   "other": 0.04,
+   "median_arrival_s": 49.38,
+   "total_arrival_s": 13212.0,
+   "median_burst_s": 1.22,
+   "p90_burst_s": 11.73
+  }
+ ]
+}
