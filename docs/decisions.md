@@ -12,8 +12,8 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 | 5 | [Test on real phones, not only UCI](#5-test-on-real-phones-not-only-uci) | Decided |
 | 6 | [Hold out the person and the phone together](#6-hold-out-the-person-and-the-phone-together) | Decided |
 | 7 | [Test phones at any angle](#7-test-phones-at-any-angle) | Decided |
-| 8 | [Better features instead of a neural network](#8-better-features-instead-of-a-neural-network) | Provisional: waiting for 9 |
-| 9 | [Window size](#9-window-size) | Open: running |
+| 8 | [Better features instead of a neural network](#8-better-features-instead-of-a-neural-network) | Decided; not in the service yet |
+| 9 | [Window size](#9-window-size) | Decided; not in the service yet |
 | 10 | [Phones only, no watches](#10-phones-only-no-watches) | Decided |
 
 ## 1. Load generator uses the sensor's schedule
@@ -50,7 +50,7 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 - **Problem:** predictions were counted but never returned.
 - **Decision:** `/devices/{id}/latest` and `/history`. `activity` is the majority of the last three answers, so one odd
   window does not change what the user sees. Every prediction carries its model version.
-- **Cost:** smoothing delays a real change. Entry 9 measures the lag of the window alone; smoothing adds to it.
+- **Cost:** smoothing delays a real change. Entry 9 measures the lag of the window alone; smoothing adds about a second.
 - **Known limit:** kept in memory and lost on restart. The pipeline design will add storage.
 
 ## 5. Test on real phones, not only UCI
@@ -81,7 +81,7 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 - **Evidence:** [model comparison](results/models.md)
 
 ## 8. Better features instead of a neural network
-*2026-12-26. Provisional until the window size is settled.*
+*2026-12-26. Confirmed after entry 9; not in the service yet.*
 - **Problem:** the service's 13 features (mean and spread per axis, one overall size) hold nothing about rhythm, and the
   means mostly record the phone's tilt. Comparing networks only with these was unfair to feature-based models.
 - **Options:** macro-F1 on a new person and phone, then with phones turned:
@@ -105,12 +105,28 @@ rewritten when it turns out wrong: a later one replaces it and says so.
 - **Evidence:** [model comparison](results/models.md)
 
 ## 9. Window size
-*Started 2026-12-26. Open.*
+*2026-12-26. Decided; averaging is not in the service yet.*
 - **Problem:** 2.56 s was inherited from UCI and never tested. A longer window sees more steps, but keeps seeing the
   previous activity after a change.
-- **Test:** 1.28, 2.56, 5.12 and 10.24 s, scored only at moments every size can answer, plus the time until the answer
-  follows a change. The changes are made by joining two recordings from the same person and phone.
-- **Decision:** waiting for the full run.
+- **Options:** the chosen model on a new person and phone, scored at the same 41,855 moments for every size. "Catches up" is
+  when the share of right answers after a change first reaches 90% of its value at 10 s:
+
+| Window | Macro-F1 | Catches up after |
+| --- | --- | --- |
+| 1.28 s | 0.750 | 1.5 s |
+| 2.56 s | 0.782 | 2.5 s |
+| 2.56 s, majority of the last three (the service today) | 0.802 | not measured |
+| **2.56 s, average of the last three** | **0.809** | 3.5 s |
+| 5.12 s | 0.822 | 5 s |
+| 10.24 s | 0.843 | about 10 s |
+
+- **Decision:** keep 2.56 s, and average the probabilities of the last three answers instead of taking a majority vote.
+  Averaging is a small gain over voting (+0.007 [+0.004, +0.010]).
+- **Why not longer:** 5.12 s is not reliably better than averaging (+0.013 [-0.008, +0.032]) and notices a change about
+  1.5 s later. 10.24 s is the most accurate, but far too slow for a live display. It would suit a daily summary.
+- **Limits:** the changes are made by joining two recordings from the same person and phone, so there is no natural transition. The
+  averaged option was added when the results were in.
+- **Evidence:** [all sizes and models](results/window_sizes.md)
 
 ## 10. Phones only, no watches
 *2026-12-26*
