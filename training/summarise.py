@@ -15,7 +15,7 @@ import numpy as np
 
 from training.windows import CLASSES
 
-MODELS = ["mlp", "xgb", "cnn", "cnn_rot", "cnn_gru", "cnn_upright"]
+MODELS = ["mlp", "xgb", "xgb_rich", "xgb_rich_upright", "cnn", "cnn_rot", "cnn_gru", "cnn_upright"]
 TESTS = ["new_person", "new_person_phone", "turned", "watch"]
 KEEP = 0.8          # share of windows answered when the least certain ones are held back
 

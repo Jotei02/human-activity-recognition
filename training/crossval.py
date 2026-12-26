@@ -22,6 +22,7 @@ import numpy as np
 import torch
 
 from training import models as M
+from training.rich_features import rich
 
 GROUPS = [list("abc"), list("def"), list("ghi")]
 PHONE_MODELS = ["nexus4", "s3", "s3mini"]
@@ -36,10 +37,11 @@ def fit_predict(name, X, turned, y, tr, va, tests, seed):
     The "turned" test reads its windows from `turned` instead of X."""
     torch.manual_seed(seed)
     views = {k: turned[i] if k == "turned" else X[i] for k, i in tests.items() if len(i)}
-    if name in ("mlp", "xgb"):
-        F = M.features(X)
-        views = {k: M.features(v) for k, v in views.items()}
-        if name == "xgb":
+    if name == "mlp" or name.startswith("xgb"):
+        make = {"xgb_rich": rich, "xgb_rich_upright": lambda v: rich(v, upright_only=True)}.get(name, M.features)
+        F = make(X)
+        views = {k: make(v) for k, v in views.items()}
+        if name != "mlp":
             from xgboost import XGBClassifier
             w = len(tr) / (M.N_CLASSES * np.bincount(y[tr], minlength=M.N_CLASSES).clip(1))
             clf = XGBClassifier(n_estimators=400, max_depth=5, learning_rate=0.1, subsample=0.8, tree_method="hist",
@@ -60,7 +62,7 @@ def fit_predict(name, X, turned, y, tr, va, tests, seed):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--model", required=True, choices=["mlp", "xgb", "cnn", "cnn_rot", "cnn_gru", "cnn_upright"])
+    p.add_argument("--model", required=True, choices=["mlp", "xgb", "cnn", "cnn_rot", "cnn_gru", "cnn_upright", "xgb_rich", "xgb_rich_upright"])
     p.add_argument("--windows", default="data/processed/hhar_windows.npz")
     p.add_argument("--out", required=True)
     p.add_argument("--random-split", action="store_true")

@@ -3,7 +3,8 @@ Run the model comparison on Kaggle CPUs (private kernels, no GPU).
 
     python -m kaggle_runs.launch prep            # HHAR download -> windows
     python -m kaggle_runs.launch train           # five kernels, after prep has finished
-    python -m kaggle_runs.launch wait prep|train # until done; exits 1 if any kernel failed
+    python -m kaggle_runs.launch train NAME      # only the job that starts with this model
+    python -m kaggle_runs.launch wait prep|train|NAME # until done; exits 1 if any kernel failed
     python -m kaggle_runs.launch fetch DIR       # results and logs into DIR
 
 Only the repository's Python files are uploaded, inside the kernel script. Needs the `kaggle` command
@@ -24,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 # One kernel each: Kaggle runs five CPU sessions at a time.
-JOBS = [["mlp", "xgb"], ["cnn"], ["cnn_rot"], ["cnn_gru"], ["cnn_upright"]]
+JOBS = [["mlp", "xgb"], ["cnn"], ["cnn_rot"], ["cnn_gru"], ["cnn_upright"], ["xgb_rich", "xgb_rich_upright"]]
 SEEDS = 3
 PREP = "har-windows"
 HHAR = "https://archive.ics.uci.edu/static/public/344/heterogeneity+activity+recognition.zip"
@@ -117,10 +118,10 @@ def main():
     if cmd == "prep":
         push(PREP, PREP_STEPS)
     elif cmd == "train":
-        for j in JOBS:
+        for j in [j for j in JOBS if arg in ("", j[0])]:
             push(slug(j), train_steps(j), [PREP])
-    elif cmd == "wait" and arg in ("prep", "train"):
-        wait([PREP] if arg == "prep" else [slug(j) for j in JOBS])
+    elif cmd == "wait" and arg in ["prep", "train"] + [j[0] for j in JOBS]:
+        wait([PREP] if arg == "prep" else [slug(j) for j in JOBS if arg in ("train", j[0])])
     elif cmd == "fetch" and arg:
         Path(arg).mkdir(parents=True, exist_ok=True)
         for j in JOBS:
