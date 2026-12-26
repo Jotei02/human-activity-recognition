@@ -41,7 +41,7 @@ Prioritised by how much each item improves the project for the effort. Items mar
 
 ## 5. Engineering hygiene
 
-20. **CI:** tests, both Docker builds and a crash test are set up in GitHub Actions, but have not run there yet. Linting is open.
+20. **CI:** tests, both Docker builds and a crash test run in GitHub Actions on every push. Linting is open.
 21. **Reproducibility:** a `Makefile` (`make data`, `make train`, `make bench`, `make loadtest`), pinned dependency versions or a lockfile, and a script that downloads the UCI dataset.
 22. **Docker:** the pipeline has a compose file, health checks and a non-root user. Open: the same for the single server's image, images pinned by digest, and publishing them.
 23. **Results archive:** commit the result JSON files and plots under `docs/results/` with the date and machine spec, so every number in the README is checkable.
