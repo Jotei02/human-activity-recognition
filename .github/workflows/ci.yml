@@ -12,6 +12,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: uv venv --python 3.12 .venv
       - run: VIRTUAL_ENV=.venv uv pip install -r requirements-serve.txt aiohttp httpx pytest
+      - run: VIRTUAL_ENV=.venv uv pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: .venv/bin/python -m pytest tests -q
   docker:
     runs-on: ubuntu-latest

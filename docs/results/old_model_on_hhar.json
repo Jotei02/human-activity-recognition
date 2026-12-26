@@ -1,0 +1,86 @@
+{
+ "uci_test_macro_f1_5_classes": 0.7577270669665974,
+ "hhar_macro_f1": [
+  0.12228103973672987,
+  0.075429866758218,
+  0.16959103538278314
+ ],
+ "hhar_accuracy": 0.10592348416741584,
+ "hhar_macro_f1_best_right_angle_turn": [
+  0.5500442634557065,
+  0.4335335031375409,
+  0.6767900623129283
+ ],
+ "best_turn": [
+  [
+   0.0,
+   1.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ]
+ ],
+ "windows": 50055,
+ "mean_acceleration_g": {
+  "uci_test": [
+   0.9858556807275667,
+   -0.13084251288884843,
+   -0.010348603507573616
+  ],
+  "hhar": [
+   -0.16095739603042603,
+   0.02667194791138172,
+   0.9033746719360352
+  ]
+ },
+ "answers_given": {
+  "walk": {
+   "walk": 0,
+   "stairsup": 567,
+   "stairsdown": 8,
+   "sit": 3,
+   "stand": 0,
+   "laying": 12059
+  },
+  "stairsup": {
+   "walk": 0,
+   "stairsup": 1791,
+   "stairsdown": 3,
+   "sit": 1,
+   "stand": 0,
+   "laying": 7260
+  },
+  "stairsdown": {
+   "walk": 0,
+   "stairsup": 1326,
+   "stairsdown": 65,
+   "sit": 44,
+   "stand": 0,
+   "laying": 5612
+  },
+  "sit": {
+   "walk": 0,
+   "stairsup": 0,
+   "stairsdown": 0,
+   "sit": 3446,
+   "stand": 0,
+   "laying": 8254
+  },
+  "stand": {
+   "walk": 0,
+   "stairsup": 0,
+   "stairsdown": 0,
+   "sit": 188,
+   "stand": 0,
+   "laying": 9428
+  }
+ }
+}

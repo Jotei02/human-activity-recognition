@@ -1,0 +1,129 @@
+"""
+Run the model comparison on Kaggle CPUs (private kernels, no GPU).
+
+    python -m kaggle_runs.launch prep            # HHAR download -> windows
+    python -m kaggle_runs.launch train           # one kernel per model, after prep has finished
+    python -m kaggle_runs.launch wait prep|train # until done; exits 1 if any kernel failed
+    python -m kaggle_runs.launch fetch DIR       # results and logs into DIR
+
+Only the repository's Python files are uploaded, inside the kernel script. Needs the `kaggle` command
+and KAGGLE_API_TOKEN (or that key in ~/.kaggle/kaggle.json).
+"""
+import base64
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+MODELS = ["mlp", "xgb", "cnn", "cnn_rot", "cnn_gru"]
+PREP = "har-windows"
+HHAR = "https://archive.ics.uci.edu/static/public/344/heterogeneity+activity+recognition.zip"
+PREP_STEPS = [
+    "mkdir -p raw data/processed/hhar",
+    f"curl -fsSL --retry 5 -o raw/hhar.zip '{HHAR}'",
+    # The download holds a second archive ("Still exp") that is not used here.
+    "cd raw && unzip -q hhar.zip 'Activity recognition exp.zip' && unzip -q 'Activity recognition exp.zip' && rm *.zip",
+    "python scripts/profile_hhar.py --raw 'raw/Activity recognition exp' --out raw/profile.json > /dev/null",
+    "python -m training.windows --out $OUT/hhar_windows.npz --workers 4",
+]
+
+
+def slug(model):
+    return "har-cv-" + model.replace("_", "-")
+
+
+def train_steps(model):
+    base = f"python -m training.crossval --model {model} --windows $WINDOWS"
+    return [f"{base} --random-split --out $OUT/{model}_random.npz", f"{base} --out $OUT/{model}.npz"]
+
+
+def kaggle(*args, check=True):
+    env = dict(os.environ)
+    if "KAGGLE_API_TOKEN" not in env:
+        env["KAGGLE_API_TOKEN"] = json.loads((Path.home() / ".kaggle/kaggle.json").read_text())["KAGGLE_API_TOKEN"]
+    exe = shutil.which("kaggle") or str(Path(sys.executable).parent / "kaggle")
+    p = subprocess.run([exe, *args], capture_output=True, text=True, env=env)
+    if check and p.returncode:
+        raise SystemExit(f"kaggle {' '.join(args)} failed:\n{p.stdout}\n{p.stderr}")
+    return p.stdout + p.stderr
+
+
+def username():
+    m = re.search(r"username:\s*(\S+)", kaggle("config", "view"))
+    return m.group(1) if m else sys.exit("could not read the Kaggle username")
+
+
+def repo_blob():
+    files = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "*.py"],
+                           cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:xz") as t:
+        for f in files:
+            if (ROOT / f).is_file():
+                info = tarfile.TarInfo(f)       # no local user name or timestamps
+                data = (ROOT / f).read_bytes()
+                info.size = len(data)
+                t.addfile(info, io.BytesIO(data))
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def push(name, steps, sources=()):
+    user = username()
+    src = (ROOT / "kaggle_runs/kernel_main.py").read_text()
+    src = src.replace('REPO_B64 = ""', f'REPO_B64 = "{repo_blob()}"', 1).replace("STEPS = []", f"STEPS = {json.dumps(steps)}", 1)
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "kernel.py").write_text(src)
+        (Path(d) / "kernel-metadata.json").write_text(json.dumps({
+            "id": f"{user}/{name}", "title": name, "code_file": "kernel.py", "language": "python",
+            "kernel_type": "script", "is_private": True, "enable_gpu": False, "enable_internet": True,
+            "dataset_sources": [], "competition_sources": [], "kernel_sources": [f"{user}/{s}" for s in sources]}))
+        print(kaggle("kernels", "push", "-p", d).strip())
+
+
+def wait(names, hours=6):
+    user, left, failed = username(), set(names), []
+    end = time.time() + hours * 3600
+    while left and time.time() < end:
+        for n in sorted(left):
+            s = kaggle("kernels", "status", f"{user}/{n}", check=False)
+            if "COMPLETE" in s:
+                print("FINISHED", n, flush=True)
+                left.discard(n)
+            elif "ERROR" in s or "CANCEL" in s:
+                print("FAILED", n, s.strip(), flush=True)
+                left.discard(n), failed.append(n)
+        if left:
+            time.sleep(45)
+    if left:
+        print("TIMED OUT, still not finished:", *sorted(left))
+    sys.exit(bool(left or failed))
+
+
+def main():
+    cmd, arg = (sys.argv[1:] + ["", ""])[:2]
+    if cmd == "prep":
+        push(PREP, PREP_STEPS)
+    elif cmd == "train":
+        for m in MODELS:
+            push(slug(m), train_steps(m), [PREP])
+    elif cmd == "wait" and arg in ("prep", "train"):
+        wait([PREP] if arg == "prep" else [slug(m) for m in MODELS])
+    elif cmd == "fetch" and arg:
+        for m in MODELS:
+            Path(arg, m).mkdir(parents=True, exist_ok=True)
+            kaggle("kernels", "output", f"{username()}/{slug(m)}", "-p", str(Path(arg, m)), check=False)
+            print(m, sorted(f.name for f in Path(arg, m).iterdir()))
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()
