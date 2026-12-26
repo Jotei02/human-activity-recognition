@@ -48,10 +48,10 @@ def test_folds_never_share_a_person_or_the_held_out_phone(tmp_path, monkeypatch)
     devices = ["nexus4_1", "s3_1", "s3mini_1", "gear_1"]
     rows = [(d, u, c) for d in devices for u in "abcdefghi" for c in range(6)]
     dev, user, y = (np.array(v) for v in zip(*rows))
-    np.savez(tmp_path / "w.npz", X=np.zeros((len(y), 128, 6), np.float16), y=y, device=dev, user=user)
+    np.savez(tmp_path / "w.npz", X=np.zeros((len(y), 128, 6), np.float16), y=y, device=dev, user=user, end=np.arange(len(y)))
     pm, seen = crossval.phone_model(dev), []
 
-    def spy(name, X, turned, y, tr, va, tests, seed):
+    def spy(name, X, turned, y, tr, va, tests, seed, extra=None):
         for part in (tr, va):
             assert set(pm[part]) <= set(crossval.PHONE_MODELS)
         for t in tests.values():

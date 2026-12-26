@@ -13,8 +13,9 @@ STEPS = []
 work, out = Path("/kaggle/tmp/repo"), Path("/kaggle/working")
 work.mkdir(parents=True, exist_ok=True)
 tarfile.open(fileobj=io.BytesIO(base64.b64decode(REPO_B64)), mode="r:xz").extractall(work, filter="data")
-found = sorted(Path("/kaggle/input").rglob("hhar_windows.npz"))
-env = dict(os.environ, PYTHONPATH=str(work), OUT=str(out), WINDOWS=str(found[0]) if found else "")
+found = sorted(Path("/kaggle/input").rglob("hhar_windows*.npz"))
+env = dict(os.environ, PYTHONPATH=str(work), OUT=str(out), WINDOWS=str(found[0]) if found else "",
+           WINDOWS_DIR=str(found[0].parent) if found else "")
 print("cores", os.cpu_count(), "windows", env["WINDOWS"], flush=True)
 for step in STEPS:
     print("$", step, flush=True)

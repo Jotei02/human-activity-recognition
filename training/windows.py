@@ -18,14 +18,14 @@ USERS = list("abcdefghi")
 
 
 def one(job):
-    device, user = job
+    device, user, seconds = job
     rec = load(device, user)
     if rec is None:
         return device, user, None
     t, _, x, gt = rec
     order = np.argsort(t, kind="stable")
     t, gt = t[order], np.asarray(gt[order]).astype(str)
-    w = EventTimeWindow(lateness=1e12, max_forward_jump=1e12)
+    w = EventTimeWindow(window_seconds=seconds, n_samples=round(50 * seconds), lateness=1e12, max_forward_jump=1e12)
     codes = np.array([CLASSES.index(g) if g in CLASSES else -1 for g in np.unique(gt)])[np.unique(gt, return_inverse=True)[1]]
     X, y, end = [], [], []
     for o in w.add(t, x[order]):
@@ -39,9 +39,10 @@ def one(job):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--out", default="data/processed/hhar_windows.npz")
+    p.add_argument("--seconds", type=float, default=2.56)
     p.add_argument("--workers", type=int, default=2)
     a = p.parse_args()
-    jobs = [(d, u) for d in PHONES + WATCHES for u in USERS]
+    jobs = [(d, u, a.seconds) for d in PHONES + WATCHES for u in USERS]
     X, y, dev, usr, end = [], [], [], [], []
     with ProcessPoolExecutor(a.workers) as ex:
         for d, u, r in ex.map(one, jobs):

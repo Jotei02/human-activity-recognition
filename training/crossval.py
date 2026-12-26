@@ -23,6 +23,7 @@ import torch
 
 from training import models as M
 from training.rich_features import rich
+from training.switching import STEPS, pairs, spliced
 
 GROUPS = [list("abc"), list("def"), list("ghi")]
 PHONE_MODELS = ["nexus4", "s3", "s3mini"]
@@ -32,11 +33,13 @@ def phone_model(device):
     return np.array([d.rsplit("_", 1)[0] for d in device])
 
 
-def fit_predict(name, X, turned, y, tr, va, tests, seed):
+def fit_predict(name, X, turned, y, tr, va, tests, seed, extra=None):
     """{test name: calibrated probabilities}. `va` is one training person kept aside for early stopping.
     The "turned" test reads its windows from `turned` instead of X."""
     torch.manual_seed(seed)
     views = {k: turned[i] if k == "turned" else X[i] for k, i in tests.items() if len(i)}
+    if extra is not None:
+        views["switch"] = extra
     if name == "mlp" or name.startswith("xgb"):
         make = {"xgb_rich": rich, "xgb_rich_upright": lambda v: rich(v, upright_only=True)}.get(name, M.features)
         F = make(X)
@@ -67,10 +70,11 @@ def main():
     p.add_argument("--out", required=True)
     p.add_argument("--random-split", action="store_true")
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--long-windows", help="10.24 s windows; also test how fast the answer follows a change of activity")
     p.add_argument("--every", type=int, default=1, help="use every n-th window (quick check)")
     a = p.parse_args()
     d = np.load(a.windows)
-    X, y, dev, user = (d[k][::a.every] for k in ("X", "y", "device", "user"))
+    X, y, dev, user, end = (d[k][::a.every] for k in ("X", "y", "device", "user", "end"))
     X, pm = X.astype(np.float32), phone_model(dev)
     phone = np.isin(pm, PHONE_MODELS)
     torch.manual_seed(0)                    # the same turned windows for every model and seed
@@ -83,6 +87,11 @@ def main():
             out["test"] += [k] * len(pr)
             out["index"].append(tests[k])
             out["prob"].append(pr.astype(np.float32))
+
+    changes = np.load(a.long_windows) if a.long_windows else None
+    if changes is not None:
+        changes = {k: changes[k] for k in ("X", "y", "device", "user")}
+    switch = {"switch_fold": [], "switch_user": [], "switch_from": [], "switch_to": [], "switch_prob": []}
 
     if a.random_split:
         idx = np.random.default_rng(0).permutation(np.flatnonzero(phone))
@@ -102,14 +111,27 @@ def main():
                          "turned": np.flatnonzero(phone & held & (pm == m)),
                          "watch": np.flatnonzero(~phone & held)}
                 assert not set(user[tr]) & set(user[tests["new_person_phone"]]) and m not in set(pm[tr])
-                probs = fit_predict(a.model, X, turned, y, tr, va, tests, fold + 100 * a.seed)
+                extra = None
+                if changes is not None:
+                    A, B = pairs(changes["y"], changes["device"], changes["user"],
+                                 np.isin(changes["user"], group) & (phone_model(changes["device"]) == m))
+                    extra = spliced(changes["X"][A], changes["X"][B], X.shape[1])
+                probs = fit_predict(a.model, X, turned, y, tr, va, tests, fold + 100 * a.seed, extra)
+                if extra is not None:
+                    switch["switch_prob"].append(probs.pop("switch").reshape(len(A), len(STEPS), -1).astype(np.float32))
+                    switch["switch_fold"] += [fold] * len(A)
+                    switch["switch_user"] += list(changes["user"][A])
+                    switch["switch_from"] += list(changes["y"][A])
+                    switch["switch_to"] += list(changes["y"][B])
                 keep(fold, probs, tests)
                 acc = {k: round(float((pr.argmax(1) == y[tests[k]]).mean()), 3) for k, pr in probs.items()}
                 print(f"{a.model} fold {fold} people {''.join(group)} phone {m}: train {len(tr)} {acc} {time.time() - t0:.0f}s", flush=True)
                 fold += 1
     np.savez_compressed(a.out, fold=np.array(out["fold"]), test=np.array(out["test"]), index=np.concatenate(out["index"]),
                         prob=np.concatenate(out["prob"]), y=y[np.concatenate(out["index"])],
-                        user=user[np.concatenate(out["index"])], device=dev[np.concatenate(out["index"])])
+                        user=user[np.concatenate(out["index"])], device=dev[np.concatenate(out["index"])],
+                        end=end[np.concatenate(out["index"])],
+                        **{k: np.concatenate(v) if k == "switch_prob" else np.array(v) for k, v in switch.items() if v})
 
 
 if __name__ == "__main__":

@@ -5,6 +5,8 @@ Run the model comparison on Kaggle CPUs (private kernels, no GPU).
     python -m kaggle_runs.launch train           # five kernels, after prep has finished
     python -m kaggle_runs.launch train NAME      # only the job that starts with this model
     python -m kaggle_runs.launch wait prep|train|NAME # until done; exits 1 if any kernel failed
+    python -m kaggle_runs.launch prep-sizes | train-sizes | wait sizes-prep|sizes | fetch-sizes DIR
+                                                 # the same for windows of 1.28 to 10.24 s
     python -m kaggle_runs.launch fetch DIR       # results and logs into DIR
 
 Only the repository's Python files are uploaded, inside the kernel script. Needs the `kaggle` command
@@ -39,6 +41,14 @@ PREP_STEPS = [
 ]
 
 
+# Window sizes: seconds, models. The longest is the slowest, so it gets two kernels.
+SIZE_JOBS = {"har-size-1": (1.28, ["xgb_rich_upright", "cnn", "cnn_upright"]),
+             "har-size-2": (2.56, ["xgb_rich_upright", "cnn", "cnn_upright"]),
+             "har-size-5": (5.12, ["xgb_rich_upright", "cnn", "cnn_upright"]),
+             "har-size-10a": (10.24, ["cnn"]), "har-size-10b": (10.24, ["xgb_rich_upright", "cnn_upright"])}
+SIZES_PREP = "har-windows-sizes"
+
+
 def slug(job):
     return "har-cv-" + job[0].replace("_", "-")
 
@@ -48,6 +58,15 @@ def train_steps(job):
     base = "python -m training.crossval --windows $WINDOWS --model"
     runs = [f"{base} {m} --random-split --out $OUT/{m}_random.npz" for m in job]
     runs += [f"{base} {m} --seed {s} --out $OUT/{m}_seed{s}.npz" for m in job for s in range(SEEDS)]
+    return parallel(runs)
+
+
+def size_steps(seconds, models):
+    base = f"python -m training.crossval --windows $WINDOWS_DIR/hhar_windows_{seconds}.npz --long-windows $WINDOWS_DIR/hhar_windows_10.24.npz"
+    return parallel([f"{base} --model {m} --seed {s} --out $OUT/{m}_w{seconds}_seed{s}.npz" for m in models for s in range(SEEDS)])
+
+
+def parallel(runs):
     return [f"export OMP_NUM_THREADS=1; printf '%s\\0' {' '.join(chr(39) + r + chr(39) for r in runs)} | xargs -0 -P4 -I{{}} bash -c '{{}}'"]
 
 
@@ -120,6 +139,19 @@ def main():
     elif cmd == "train":
         for j in [j for j in JOBS if arg in ("", j[0])]:
             push(slug(j), train_steps(j), [PREP])
+    elif cmd == "prep-sizes":
+        push(SIZES_PREP, PREP_STEPS[:-1] + [PREP_STEPS[-1].replace("hhar_windows.npz", f"hhar_windows_{s}.npz --seconds {s}")
+                                            for s in (1.28, 2.56, 5.12, 10.24)])
+    elif cmd == "train-sizes":
+        for name, job in SIZE_JOBS.items():
+            push(name, size_steps(*job), [SIZES_PREP])
+    elif cmd == "wait" and arg in ("sizes-prep", "sizes"):
+        wait([SIZES_PREP] if arg == "sizes-prep" else list(SIZE_JOBS))
+    elif cmd == "fetch-sizes" and arg:
+        Path(arg).mkdir(parents=True, exist_ok=True)
+        for name in SIZE_JOBS:
+            kaggle("kernels", "output", f"{username()}/{name}", "-p", arg, check=False)
+        print(*sorted(f.name for f in Path(arg).iterdir()), sep="\n")
     elif cmd == "wait" and arg in ["prep", "train"] + [j[0] for j in JOBS]:
         wait([PREP] if arg == "prep" else [slug(j) for j in JOBS if arg in ("train", j[0])])
     elif cmd == "fetch" and arg:
